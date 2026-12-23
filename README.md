@@ -16,6 +16,10 @@ Each utility has its own folder. The first is `MERALCO/`.
 | 230 V closed delta, 4-wire | 3 | 230 V | 115 V, high leg (b) 199 V | Field practice, not in the files |
 | 230 V open delta, 4-wire | 2 | 230 V | 115 V, high leg 199 V | Field practice, not in the files |
 
+**Inspect** flies to each connection and numbers the parts: line tap, fuse cutout (it opens and closes), lightning arrester, pot hardware, terminals, secondary rack, grounding and meter. **Assemble** builds the pole or padmount one step at a time.
+
+The hardware shapes and the assembly order follow manufacturer manuals and a US utility example, listed in the app. No MERALCO pole construction drawing was found, so sizes and spacing are illustrative.
+
 How the pots are wired inside each bank is engineering inference from the service and nameplate voltages. The app labels this on every connection.
 
 Sources: MERALCO "Service Application Process" and "[Electrical Design Standards](https://meralcomain.s3-ap-southeast-1.amazonaws.com/documents/presentation/2017-09/meralco-power-up-forum_electrical-design-standards.pdf)" Power Up Forum decks. The source files themselves are not in this repository.

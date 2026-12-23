@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MERALCO Transformer Bank Trainer</title>
 <meta name="claude:search" content="Interactive 3D trainer for distribution transformer bank connections on MERALCO service voltages. Pick a connection, orbit a street scene with a pole or padmount transformer, and tap two wires to read the voltage. Includes a phasor voltage map, waveforms, guided lessons and a glossary. Dusk street scene beside a light control panel.">
 <meta name="description" content="Interactive 3D trainer for the distribution transformer connections behind MERALCO service voltages.">
@@ -24,25 +24,28 @@
   <section id="stage" aria-label="3D view of the transformer and building">
     <canvas id="gl"></canvas>
     <div id="tags"></div>
+    <p id="load">Loading 3D view</p>
+    <button id="full" aria-pressed="false">Full view</button>
     <p id="noGl" hidden>This browser could not start 3D graphics. The voltage map, tester and lessons still work.</p>
     <div id="cam" role="toolbar" aria-label="View">
       <button id="openIns">Inspect</button>
+      <button id="openAsm">Assemble</button>
       <button data-view="whole">Whole job</button>
       <button data-view="top">Line</button>
       <button data-view="pots">Pots</button>
       <button data-view="building">Building</button>
       <button id="labels" aria-pressed="true">Labels</button>
-      <button data-act="left" aria-label="Turn left">←</button>
-      <button data-act="right" aria-label="Turn right">→</button>
-      <button data-act="in" aria-label="Zoom in">+</button>
-      <button data-act="out" aria-label="Zoom out">−</button>
+      <button class="mouse" data-act="left" aria-label="Turn left">←</button>
+      <button class="mouse" data-act="right" aria-label="Turn right">→</button>
+      <button class="mouse" data-act="in" aria-label="Zoom in">+</button>
+      <button class="mouse" data-act="out" aria-label="Zoom out">−</button>
       <button id="flow" aria-pressed="true">Power flow</button>
       <button id="field" aria-pressed="false">Field look</button>
     </div>
     <div id="inspect" role="region" aria-label="Inspect connections" hidden>
-      <div aria-live="polite"><span id="insN"></span><h2 id="insT"></h2><p id="insD"></p></div>
-      <div class="go"><button id="insPrev">Back</button><button id="insNext">Next</button><button id="insEnd">Done</button></div>
+      <div aria-live="polite"><span id="insN"></span><h2 id="insT"></h2><p id="insD"></p><ol id="insParts" hidden></ol></div>
       <p id="hint">Drag to turn, pinch to zoom, double tap to move in.</p>
+      <div class="go"><button id="insEnd">Done</button><button id="insFuse" hidden>Open fuse</button><button id="insPrev">Back</button><button id="insNext">Next</button></div>
     </div>
   </section>
 
@@ -74,6 +77,7 @@
     <h3>Show voltages as</h3><div id="bases" class="chips"></div>
 
     <article id="info"></article>
+    <p class="fine safe">Training only, not a wiring guide. Only qualified and authorized people should work on electrical lines.</p>
   </section>
 </div>
 

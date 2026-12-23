@@ -99,7 +99,13 @@ export const GLOSSARY = [
   ['Neutral (N)', 'The return wire, tied to ground at the transformer.'],
   ['Ground (G)', 'The wire down the pole to a ground rod. It holds metal parts near earth voltage.'],
   ['Fuse cutout', 'The hinged fuse above each pot. It drops open when the fuse blows, so crews can see it from the street.'],
-  ['Surge arrester', 'Passes lightning surges to ground before they reach the winding.'],
+  ['Fuse link', 'The thin replaceable element inside the fuse tube. It melts on overload or short circuit and lets the tube drop.'],
+  ['Stirrup', 'A loop fixed to the line. Clamps go on the loop so arcing and wear never damage the conductor.'],
+  ['Hot-line clamp', 'A screw clamp put on or taken off a live line with a hot stick.'],
+  ['Hot stick', 'An insulated pole used to work on live parts from a distance.'],
+  ['Hanger bracket', 'The steel that carries the pot on the pole or bank frame.'],
+  ['Loadbreak elbow', 'The insulated plug that connects underground cable to a padmount.'],
+  ['Lightning arrester, surge arrester', 'Passes lightning surges to ground before they reach the winding.'],
   ['Padmount', 'A three-phase transformer in a locked steel cabinet at ground level, fed by underground cable.'],
   ['Vault type', 'A single-phase deadfront unit installed in a customer-built room. MERALCO lists 167 to 333 kVA.'],
   ['Nominal and nameplate', 'Nominal is the service voltage the customer is promised, such as 230 V. Nameplate is what the transformer is built for, such as 240 V, which leaves room for voltage drop.'],
@@ -108,6 +114,9 @@ export const GLOSSARY = [
 export const SOURCES = [
   { t: 'MERALCO, Service Application Process (Power Up Forum deck), Annexes 1, 2, 4 and 5', n: 'File: MERALCO Manual.pdf in the DER Rules folder. Service voltages, wire counts and kVA limits.' },
   { t: 'MERALCO, Electrical Design Standards (Power Up Forum deck)', n: 'Padmount and vault transformer types, nameplate voltages and kVA ranges. It gives no pole-pot sizes or bank wiring.', u: 'https://meralcomain.s3-ap-southeast-1.amazonaws.com/documents/presentation/2017-09/meralco-power-up-forum_electrical-design-standards.pdf' },
+  { t: 'Hubbell (Chance), cutout installation manual P700-1128', n: 'Cutout parts, mounting and how the tube is closed.', u: 'https://hubbellcdn.com/installationmanuals/P700-1128.pdf' },
+  { t: 'ERMCO, Single Phase Pole Instruction Manual', n: 'Lifting by the lugs, and the order: neutral, then low voltage, then high voltage.', u: 'https://www.ermco-eci.com/wp-content/uploads/2021/11/11-04-21-Single-Phase-Pole-Instruction-Manual.pdf' },
+  { t: 'Wisconsin Public Service, transformer framing standards', n: 'Stirrups, hot-line clamps, cutout and arrester brackets, bank brackets. A US utility example: no MERALCO pole construction drawing was found.', u: 'https://www.wisconsinpublicservice.com/joint-use-management/ju-standards/transformer-framing.pdf' },
   { t: 'Carr and others, The Wye-Delta Center Tapped Transformer Bank (IEEE Rural Electric Power Conference, 2018)', n: 'Floating and grounded star points, and backfeed.', u: 'https://site.ieee.org/repc-2018/files/2018/05/B-6-Carr-The-Wye-Delta-Center-Tapped-Transformer-Bank.pdf' },
 ];
 

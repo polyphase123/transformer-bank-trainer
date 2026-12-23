@@ -48,31 +48,47 @@ function showVolts(v) {
 }
 
 // ---------- inspect mode ----------
-let at = -1;
-function inspect(i) {
-  const list = scene?.stops() || []; if (!list.length) return;
-  const first = at < 0; at = (i + list.length) % list.length;
-  $('app').classList.add('big'); $('inspect').hidden = false; $('cam').hidden = true;
-  $('insN').textContent = `${at + 1} of ${list.length}`; $('insT').textContent = list[at].t; $('insD').textContent = list[at].d;
-  scene.setBar($('inspect').offsetHeight + 16); scene.inspect(at);
+let at = -1, tour = 'stops';
+const short = matchMedia('(max-height:500px) and (orientation:landscape)');
+function setFuse(open) { s.open = open; scene?.setFuse(open); $('insFuse').textContent = open ? 'Close fuse' : 'Open fuse'; render(); }
+function inspect(i, which = tour) {
+  const list = scene?.[which]() || []; if (!list.length) return;
+  const first = at < 0; tour = which; at = (i + list.length) % list.length; const it = list[at];
+  $('app').classList.add('big'); $('app').classList.toggle('probing', s.probes.length === 2); $('inspect').hidden = false; $('hint').hidden = !first; $('cam').hidden = true;
+  $('insN').textContent = which === 'steps' ? `Assembly, step ${at} of ${list.length - 1}` : `${at + 1} of ${list.length}`; $('insT').textContent = it.t; $('insD').textContent = it.d;
+  $('insParts').replaceChildren(...(it.parts || []).map(p => { const li = document.createElement('li'); li.textContent = p; return li; })); $('insParts').hidden = !it.parts;
+  $('insFuse').hidden = !it.fuse; setFuse(which === 'steps' && at < list.length - 1);
+  if (short.matches) scene.setBar(0, card.offsetWidth + 16); else scene.setBar(card.offsetHeight + 16);
+  scene[which === 'steps' ? 'assemble' : 'inspect'](at);
   if (first) $('insNext').focus({ preventScroll: true });
 }
 function endInspect() {
-  if (at < 0) return; at = -1;
-  $('app').classList.remove('big'); $('inspect').hidden = true; $('cam').hidden = false; scene.setBar(58); scene.setView('whole');
+  if (at < 0) return; at = -1; setFuse(false);
+  $('app').classList.toggle('big', full); $('app').classList.remove('probing'); $('inspect').hidden = true; $('cam').hidden = false; scene.setBar(58); scene.setView('whole');
 }
-$('openIns').addEventListener('click', () => inspect(0));
+// Full screen 3D on a phone
+let full = false;
+$('full').addEventListener('click', () => { full = !full; $('app').classList.toggle('big', full); $('full').setAttribute('aria-pressed', full); $('full').textContent = full ? 'Show panel' : 'Full view'; });
+// Swipe the card to move between stops
+let sx = 0, sy = 0; const card = $('inspect');
+card.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+card.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) inspect(at + (dx < 0 ? 1 : -1)); });
+$('openIns').addEventListener('click', () => inspect(0, 'stops'));
+$('openAsm').addEventListener('click', () => inspect(0, 'steps'));
+$('insFuse').addEventListener('click', () => setFuse(!s.open));
 $('insNext').addEventListener('click', () => inspect(at + 1));
 $('insPrev').addEventListener('click', () => inspect(at - 1));
 $('insEnd').addEventListener('click', endInspect);
 addEventListener('keydown', e => { if (at < 0) return; if (e.key === 'Escape') endInspect(); if (e.key === 'ArrowRight') inspect(at + 1); if (e.key === 'ArrowLeft') inspect(at - 1); });
 
 function render() {
-  const [p, q] = s.probes, v = p && q ? readVolts(s.cfg, s.pri, sol, p, q) : null;
+  // With every cutout open the low side sits at neutral voltage. The line above the cutouts stays live.
+  const [p, q] = s.probes, dead = k => s.open && !'ABCNG'.includes(k) ? 'N' : k;
+  const v = p && q ? (dead(p) === dead(q) ? 0 : readVolts(s.cfg, s.pri, sol, dead(p), dead(q))) : null;
   $('p1').textContent = p ? pointName(p) : 'tap a point';
   $('p2').textContent = q ? pointName(q) : 'tap a point';
   showVolts(v);
-  $('why').textContent = v === null ? 'Tap any two points: on the 3D view, on the map, or on the buttons below.' : explain(s.cfg, sol, p, q);
+  $('why').textContent = v === null ? 'Tap any two points: on the 3D view, on the map, or on the buttons below.' : s.open ? 'The fuse cutouts are open, so the low side reads zero. The line above them is still live.' : explain(s.cfg, sol, p, q);
   drawMap($('map'), { cfg: s.cfg, sol, side: s.side, probes: s.probes, volts: v });
   $('map').setAttribute('aria-label', `Voltage map of ${s.cfg.title}. ${v === null ? '' : `${pointName(p)} to ${pointName(q)} reads ${v} volts.`}`);
   $('mapNote').textContent = s.side === 'waves' ? 'Two cycles at 60 Hz, each measured to ground.'
@@ -162,5 +178,5 @@ sol = solve(s.cfg, s.pri, s.basis); render(); mapRo.observe($('map'));
 // The 3D library loads after the panel is usable, and the app still works without it.
 import('./scene.js').then(m => {
   scene = m.createScene($('gl'), $('tags'), pick);
-  scene.build(s, 'all'); scene.setProbes(s.probes); scene.setView(s.guided ? LESSONS[s.step].view : 'whole', true); toggles();
-}).catch(err => { console.error(err); scene = null; $('noGl').hidden = false; $('cam').hidden = true; });
+  scene.build(s, 'all'); scene.setProbes(s.probes); scene.setView(s.guided ? LESSONS[s.step].view : 'whole', true); toggles(); $('load').hidden = true;
+}).catch(err => { console.error(err); scene = null; $('load').hidden = true; $('noGl').hidden = false; $('cam').hidden = true; });
