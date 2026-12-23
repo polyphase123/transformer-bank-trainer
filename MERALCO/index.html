@@ -4,17 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MERALCO Transformer Bank Trainer</title>
-<meta name="claude:search" content="Interactive 3D trainer for distribution transformer bank connections on MERALCO service voltages. Pick a connection, orbit a street scene with a pole or padmount transformer, and tap two wires to read the voltage. Includes a phasor voltage map, waveforms, guided lessons and a glossary. Dusk street scene beside a light control panel.">
+<meta name="claude:search" content="Interactive 3D wiring guide for distribution transformer bank connections on MERALCO lines, with a terminal-by-terminal wiring sheet. Pick a connection, orbit a street scene with a pole or padmount transformer, and tap two wires to read the voltage. Includes a phasor voltage map, waveforms, guided lessons and a glossary. Dusk street scene beside a light control panel.">
 <meta name="description" content="Interactive 3D trainer for the distribution transformer connections behind MERALCO service voltages.">
 <meta name="theme-color" content="#23264d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2323264d%27/%3E%3Cpath d=%27M16 6v10M16 16l-9 7M16 16l9 7%27 stroke=%27%23ffd84d%27 stroke-width=%273.5%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<p style="margin:0;padding:8px 14px;background:#ffd84d;color:#1f1d2b;font-weight:700;text-align:center;position:fixed;inset:auto 0 0;z-index:99">Wiring under correction. Some connections shown here are wrong. Do not use for actual work.</p>
 <div id="app">
   <header>
-    <div class="brand"><h1>MERALCO banks</h1><span>Training only, not a wiring guide</span></div>
+    <div class="brand"><h1>MERALCO banks</h1><span>Wiring guide for study and checking</span></div>
     <nav aria-label="Mode">
       <button id="mGuided" aria-pressed="false">Guided</button>
       <button id="mExplore" aria-pressed="true">Explore</button>
@@ -31,6 +30,7 @@
     <div id="cam" role="toolbar" aria-label="View">
       <button id="openIns">Inspect</button>
       <button id="openAsm">Assemble</button>
+      <button id="openSheet">Wiring sheet</button>
       <button data-view="whole">Whole job</button>
       <button data-view="top">Line</button>
       <button data-view="pots">Pots</button>
@@ -59,6 +59,7 @@
   <section id="panel">
     <div id="lesson" hidden></div>
     <div id="cfgs" class="chips slide" role="group" aria-label="Connection"></div>
+    <p id="notice" role="status" hidden></p>
     <div class="row head">
       <h2>Voltage map</h2>
       <div class="seg" role="group" aria-label="Map side">
@@ -70,6 +71,7 @@
     <p id="why" aria-live="polite"></p>
 
     <h3>Put a probe on</h3><div id="probes" class="chips"></div>
+    <div id="faultBox" hidden><h3>Wired right, or a common mistake</h3><div id="faults" class="chips"></div></div>
     <div class="two">
       <div><h3>Mounting</h3><div id="mounts" class="chips"></div></div>
       <div><h3>Primary line</h3><div id="pris" class="chips"></div></div>
@@ -78,15 +80,21 @@
     <h3>Show voltages as</h3><div id="bases" class="chips"></div>
 
     <article id="info"></article>
-    <p class="fine safe">Training only, not a wiring guide. Only qualified and authorized people should work on electrical lines.</p>
+    <p class="fine safe">Study and checking aid, not a work order. The nameplate, MERALCO’s current construction standard and the approved work order come first. Only qualified and authorized people may work on electrical lines.</p>
   </section>
 </div>
 
+<dialog id="sheet" aria-labelledby="sh">
+  <div class="row head"><h2 id="sh"></h2><button id="closeSheet">Close</button></div>
+  <div id="sheetBody"></div>
+  <button id="printSheet">Print</button>
+  <p class="fine">Page numbers refer to the 72-slide "Refresher Course on Distribution Transformers" deck. It has no date or approval on it. Study and checking aid, not a work order. The nameplate, MERALCO’s current construction standard and the approved work order come first. Only qualified and authorized people may work on electrical lines.</p>
+</dialog>
 <dialog id="gloss" aria-labelledby="gh">
   <div class="row head"><h2 id="gh">Glossary</h2><button id="closeGloss">Close</button></div>
   <dl id="glossList"></dl>
   <h3>Sources</h3><ul id="srcList"></ul>
-  <p class="fine">Independent training aid. Not affiliated with or endorsed by MERALCO. Only qualified and authorized people should work on or test electrical lines.</p>
+  <p class="fine">Independent study aid. Not affiliated with or endorsed by MERALCO. Only qualified and authorized people should work on or test electrical lines.</p>
 </dialog>
 <script type="module" src="js/app.js"></script>
 </body>

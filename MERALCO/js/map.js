@@ -1,5 +1,4 @@
 // Voltage map (phasor plot) and waveform view, drawn as SVG.
-import { windings } from './phasor.js';
 
 export const COLORS = {
   A: '#4f9dff', B: '#ff9a3c', C: '#ea6fd2', a: '#4f9dff', b: '#ff9a3c', c: '#ea6fd2',
@@ -24,7 +23,7 @@ let last = null, raf = 0;
 export function drawMap(svg, o) {
   cancelAnimationFrame(raf);
   if (o.side === 'waves') { last = null; drawOnce(svg, o); if (!calm) sweep(svg); return; }
-  const sig = `${o.cfg.id}${o.side}`, from = last && last.sig !== sig ? last.at : null;
+  const sig = `${o.cfg.id}${o.side}${o.b.sys}`, from = last && last.sig !== sig ? last.at : null;
   if (!from || calm) { last = { sig, at: drawOnce(svg, o) }; return; }
   const t0 = performance.now(); last = { sig, at: from };
   const step = now => {
@@ -46,7 +45,7 @@ function sweep(svg) {
   raf = requestAnimationFrame(step);
 }
 
-function drawOnce(svg, { cfg, sol, side, probes, volts }, from, e = 1) {
+function drawOnce(svg, { b, cfg, sol, side, probes, volts }, from, e = 1) {
   const W = svg.clientWidth || 360, H = svg.clientHeight || 236;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   if (side === 'waves') { drawWaves(svg, W, H, sol, probes); return; }
@@ -55,29 +54,28 @@ function drawOnce(svg, { cfg, sol, side, probes, volts }, from, e = 1) {
   const raw = keys.map(k => sol.points[k].v);
   const xs = raw.map(v => v.x), ys = raw.map(v => v.y);
   const spanX = Math.max(...xs) - Math.min(...xs), spanY = Math.max(...ys) - Math.min(...ys);
+  // A bank wired wrong can put every point on one line. Keep a little width so it still reads as a picture.
   const pad = 26, s = Math.min((W - 2 * pad - 60) / (spanX || 1), (H - 2 * pad) / (spanY || 1));
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
   const at = {};
   for (const k of keys) { const v = sol.points[k].v; at[k] = { x: W / 2 + (v.x - cx) * s, y: H / 2 - (v.y - cy) * s }; }
   const zero = { x: W / 2 - cx * s, y: H / 2 + cy * s };
-  at.G = at.N ? (side === 'low' && cfg.type.endsWith('delta') ? { x: zero.x - 19, y: zero.y - 33 } : { x: zero.x + 38, y: zero.y }) : { ...zero };
+  const tied = side === 'low' && b.ground || (at.N ? 'N' : null); // the wire that is grounded
+  if (at.G) at.G = tied ? (side === 'low' && cfg.type !== 'single' ? { x: zero.x - (cfg.type === 'wye' ? -38 : 36), y: zero.y - (cfg.type === 'wye' || b.ground ? 0 : 12) } : { x: zero.x + 38, y: zero.y }) : { ...zero };
 
   if (from) for (const k in at) { const f = from[k] || zero; at[k] = { x: f.x + (at[k].x - f.x) * e, y: f.y + (at[k].y - f.y) * e }; }
   let o = '';
-  if (at.N) o += line(at.N, at.G, '#8b8794', 3);
-  const wind = windings(cfg);
+  if (tied && at.G) o += line(at[tied], at.G, '#8b8794', 3);
   if (side === 'high') {
-    for (const k of ['A', 'B', 'C']) if (at[k]) {
-      const used = wind.some(w => w.phase === k);
-      o += used ? coil(zero, at[k], COLORS[k]) : line(zero, at[k], COLORS[k], 2.5, '3 7');
-    }
+    if (b.sys === 'wye') for (const k of ['A', 'B', 'C']) if (at[k]) o += b.pots.some(w => w.h.includes(k)) ? coil(zero, at[k], COLORS[k]) : line(zero, at[k], COLORS[k], 2.5, '3 7');
+    if (b.sys === 'delta') { b.pots.forEach(w => { o += coil(at[w.h[0]], at[w.h[1]], COLORS[w.h[0]]); }); if (b.pots.length === 2) o += line(at.C, at.A, '#8b8794', 2.5, '3 7'); }
   } else {
-    wind.forEach(w => { o += coil(at[w.ends[0]], at[w.ends[1]], COLORS[w.phase]); });
-    if (cfg.type === 'odelta') o += line(at.b, at.c, '#8b8794', 2.5, '3 7');
-    if (cfg.type.endsWith('delta')) o += line(at.N, at.b, '#b9b3a8', 1.5, '2 6');
+    b.pots.forEach(w => { const e = [w.x.X1, w.x.X4 || w.x.X3]; o += coil(at[e[0]], at[e[1]], COLORS[w.h.find(k => 'ABC'.includes(k))]); });
+    if (cfg.type === 'odelta') o += line(at.c, at.a, '#8b8794', 2.5, '3 7');
+    if (cfg.type.endsWith('delta') && at.N) o += line(at.N, at.c, '#b9b3a8', 1.5, '2 6');
   }
   const [p, q] = probes;
-  if (p && q && at[p] && at[q]) {
+  if (p && q && at[p] && at[q] && volts !== null) {
     o += line(at[p], at[q], PROBE, 11);
     const mx = (at[p].x + at[q].x) / 2, my = (at[p].y + at[q].y) / 2, t = `${volts.toLocaleString('en-US')} V`, w = t.length * 8.5 + 14;
     const lx = Math.min(W - w / 2 - 2, Math.max(w / 2 + 2, mx)), ly = Math.max(14, my);

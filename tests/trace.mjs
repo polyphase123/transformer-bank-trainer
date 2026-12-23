@@ -5,5 +5,6 @@ const srv=createServer(async(q,r)=>{try{r.setHeader('content-type',T[extname(q.u
 const b=await chromium.launch({channel:'chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});const p=await b.newPage();
 await p.goto('http://localhost:8130/t.html');
 const out=await p.evaluate(async()=>{const S=await import('/MERALCO/js/scene.js'),D=await import('/MERALCO/js/data.js');const s=S.createScene(document.getElementById('c'),document.getElementById('t'),()=>{});s.setFlow(false);const o=[];
-for(const cfg of D.CONFIGS){for(const kva of [25,50,167]){s.build({cfg,mount:'pole',kva});o.push({id:cfg.id,kva,...s.trace()})}}return o});
+const W=await import('/MERALCO/js/wiring.js');
+for(const cfg of D.CONFIGS)for(const pri of D.PRIMARIES)if(W.fits(cfg,pri))for(const kva of [25,100,167])for(const fault of [null,...W.faults(cfg,pri).map(f=>f.id)]){const x={cfg,pri,mount:'pole',kva,fault};s.build(x);const b=W.bank(x);o.push({id:cfg.id,line:pri.id,kva,fault,page:b.page,pol:b.pol,four:b.four,two:b.two,...s.trace()})}return o});
 await writeFile('trace.json',JSON.stringify(out));await b.close();srv.close();console.log(out.length,'banks traced');

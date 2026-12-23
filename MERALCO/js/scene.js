@@ -1,7 +1,7 @@
 // 3D street scene. Units are roughly metres. The line runs along z, the building sits to the right (+x).
 import * as T from '../../vendor/three.min.js';
 import { COLORS } from './map.js';
-import { windings } from './phasor.js';
+import { bank, order, nodeName, highText, lowText } from './wiring.js';
 
 const V = (x, y, z) => new T.Vector3(x, y, z);
 const PHASE = { A: 0, a: 0, L1: 0, L2: Math.PI, B: -2.094, b: -2.094, C: 2.094, c: 2.094 };
@@ -126,7 +126,7 @@ export function createScene(canvas, tagLayer, onPick) {
   let rodX = null, steps = [], tubesF = [], AT = {}; // assembly steps, hinged fuse tubes, step numbers
   let wires = [], terms = []; // end points of every drawn wire, and every winding terminal, for tests/trace.mjs
   let delay = -1, born = -1e9, grow = [], pops = [], stops = [], lit = null; // build-up animation and inspection stops
-  let job = null, flows = [], anchors = {}, colored = [], dots = null, state = null;
+  let st = null, job = null, flows = [], anchors = {}, colored = [], dots = null, state = null;
 
   function tube(g, pts, key, r = 0.028, flow = false, radial = 7) {
     const c = pts instanceof T.CatmullRomCurve3 ? pts : new T.CatmullRomCurve3(pts, false, 'centripetal');
@@ -163,10 +163,11 @@ export function createScene(canvas, tagLayer, onPick) {
     flows = []; anchors = {}; colored = []; wires = []; terms = []; grow = []; pops = []; stops = []; steps = []; tubesF = []; cur = 0; asm = null; falls = []; open = false; ang = 0; delay = -1; state = s;
     born = calm || !how ? -1e9 : how === 'pots' ? performance.now() - 5000 : performance.now();
     popBorn = calm || !how ? -1e9 : performance.now();
-    const { cfg, mount, kva } = s, g = job, pad = mount === 'pad';
+    const { cfg, mount, kva } = s, B = bank(s), g = job, pad = mount === 'pad';
     AT = pad ? { arm: 1, unit: 2, gnd: 3, cut: 4, bond: 3, lv: 5, hv: 6 } : { arm: 1, gnd: 2, unit: 3, cut: 4, bond: 5, lv: 6, hv: 7 };
-    const lines = cfg.pots === 1 ? { A: 0 } : { A: -1.25, B: 0.5, C: 1.25 };
-    const lineY = cfg.pots === 1 ? 11.32 : 10.74, lineZ = cfg.pots === 1 ? 0 : 0.2;
+    const solo = B.sys === 'wye' && B.pots.length === 1; st = B;
+    const lines = solo ? { A: 0 } : { A: -1.25, B: 0.5, C: 1.25 };
+    const lineY = solo ? 11.32 : 10.74, lineZ = solo ? 0 : 0.2;
     for (const z of [-17, 0, 17]) pole(g, z, lines);
 
     const sag = (x, y, z0, z1, d, zo) => {
@@ -186,7 +187,7 @@ export function createScene(canvas, tagLayer, onPick) {
     cur = AT.arm; add(g, box(0.05, 1.25, 0.09), STEEL, 0.24, 5.93, 0.1, { m: METAL });
     for (const y of [5.4, 6.46]) bar3(g, V(0.18, y, 0.1), V(0.3, y, 0.1), 0.022, '#c9cdd1');
     cur = AT.gnd;
-    for (const [a, b] of [[-17, 0], [0, 17]]) tube(g, sag(rackX, NY, a, b, 0.45, 0.1), 'N', 0.022);
+    if (B.sys === 'wye') for (const [a, b] of [[-17, 0], [0, 17]]) tube(g, sag(rackX, NY, a, b, 0.45, 0.1), 'N', 0.022);
     // Ground lead and rod
     tube(g, [V(rackX, NY, 0.1), V(0.28, 5.2, 0.2), V(0.24, 3, 0.18), V(0.29, 0.5, 0.2), V(0.32, 0.02, 0.22)], 'G', 0.018);
     anchors.G = V(0.25, 2.95, 0.22);
@@ -197,13 +198,10 @@ export function createScene(canvas, tagLayer, onPick) {
     const seen = new T.MeshBasicMaterial({ color: '#f0a35e', transparent: true, opacity: 0.8, depthTest: false }), buried = add(rodX, cyl(0.028, 0.02, 2.4, 10), seen, 0.33, -1.2, 0.24, { flat: 1 }); buried.renderOrder = 5;
     cur = 0;
 
-    const wind = windings(cfg);
-    const secKeys = [...new Set(wind.flatMap(w => w.ends))].filter(k => k !== 'N');
-    if (cfg.type !== 'single2') secKeys.push('N');
-    const hot = secKeys.filter(k => k !== 'N');
+    const secKeys = B.deliver, hot = secKeys.filter(k => k !== 'N');
     building(g, cfg.building);
     if (pad) padmount(g, lines, lineY, lineZ, kva, hot);
-    else poleBank(g, cfg, wind, lines, lineY, lineZ, kva, hot, secKeys, rackX, NY);
+    else poleBank(g, cfg, B, lines, lineY, lineZ, kva, hot, secKeys, rackX, NY);
 
     join(g, new Set([...grow.map(w => w.m), ...colored.map(c => c[0])]));
     // Flow dots, one instanced mesh for everything
@@ -217,7 +215,7 @@ export function createScene(canvas, tagLayer, onPick) {
 
   // Hinged fuse cutout. Line side on top, load side at the bottom, tube swings out and hangs when the fuse blows.
   const PIVOT = [8.85, 0.66];
-  function cutout(g, x, key, lx, lineY, lineZ, to) {
+  function cutout(g, x, key, lx, lineY, lineZ, to, along = 0) {
     wires.push({ key: 'fuse', a: [x, 9.44, 0.42], b: [x, 8.76, 0.42] });
     delay = 0.1; cur = AT.cut;
     const metal = { m: METAL };
@@ -237,7 +235,7 @@ export function createScene(canvas, tagLayer, onPick) {
     add(f, cyl(0.025, 0.029, 0.035, 14), '#c9cdd1', 0, 0.555, 0, metal); ring(f, 0.03, 0.007, BRONZE, 0, 0.5, 0.06, [0, Math.PI / 2, 0]);
     bar3(f, V(0, 0, 0), V(0.012, -0.07, 0.012), 0.006, COPPER, metal); // fuse link tail
     // Stirrup and hot-line clamp hang off the line, clear of the insulator.
-    cur = AT.hv; const cz = lineZ + 0.45, t = (cz - lineZ) / 17, cy = lineY - 3 * t * (1 - t);
+    cur = AT.hv; const cz = lineZ + 0.45 + along, t = (cz - lineZ) / 17, cy = lineY - 3 * t * (1 - t);
     for (const s of [-1, 1]) { add(g, box(0.05, 0.07, 0.05), '#c9cdd1', lx, cy, cz + s * 0.1, metal); bar3(g, V(lx, cy, cz + s * 0.1), V(lx, cy - 0.13, cz + s * 0.07), 0.011, COPPER, metal); }
     bar3(g, V(lx, cy - 0.13, cz - 0.07), V(lx, cy - 0.13, cz + 0.07), 0.013, COPPER, metal);
     add(g, box(0.06, 0.1, 0.05), BRONZE, lx, cy - 0.16, cz, metal); ring(g, 0.022, 0.007, BRONZE, lx, cy - 0.26, cz, [0, 0, 0]); bar3(g, V(lx, cy - 0.2, cz), V(lx, cy - 0.24, cz), 0.009, BRONZE, metal);
@@ -257,8 +255,8 @@ export function createScene(canvas, tagLayer, onPick) {
     add(g, cyl(0.026, 0.022, 0.05, 12), '#d2682f', x, y - 0.38, z); // ground lead disconnector
   }
 
-  function poleBank(g, cfg, wind, lines, lineY, lineZ, kva, hot, secKeys, rackX, NY) {
-    const n = wind.length, k = Math.min(1.42, Math.max(0.82, Math.cbrt(kva / 50)));
+  function poleBank(g, cfg, B, lines, lineY, lineZ, kva, hot, secKeys, rackX, NY) {
+    const wind = B.pots, n = wind.length, k = Math.min(1.42, Math.max(0.82, Math.cbrt(kva / 50)));
     const R = 0.38 * k, H = 1.05 * k, top = 8, spread = R + 0.62;
     const spots = n === 1 ? [[0, 0.24 + R]] : n === 2 ? [[-spread * 0.72, 0.2 + R * 0.7], [spread * 0.72, 0.2 + R * 0.7]]
       : [[-spread, 0.1], [0, 0.34 + R], [spread, 0.1]];
@@ -267,7 +265,7 @@ export function createScene(canvas, tagLayer, onPick) {
     if (n > 1) for (const y of [top - 0.2, top - H + 0.2]) add(g, box(2 * spread * (n === 2 ? 0.72 : 1), 0.08, 0.08), '#6f747b', 0, y, 0.18);
 
     const rack = {}; hot.forEach((key, i) => { rack[key] = V(rackX, NY - 0.3 * (i + 1), 0.1); }); rack.N = V(rackX, NY, 0.1);
-    const spools = cfg.type === 'single2' ? [...hot, 'N'] : secKeys;
+    const spools = secKeys.includes('N') ? secKeys : [...hot, 'N'];
     spools.forEach(key => { // clevis, spool and the connector where the pot leads meet the service wire
       const y = rack[key].y; cur = AT.arm;
       add(g, cyl(0.05, 0.05, 0.1, 14), '#e7e2d6', 0.36, y, 0.1); ring(g, 0.05, 0.012, '#d0cabd', 0.36, y, 0.1, [Math.PI / 2, 0, 0]);
@@ -276,83 +274,108 @@ export function createScene(canvas, tagLayer, onPick) {
       cur = key === 'N' ? AT.gnd : AT.lv; add(g, box(0.09, 0.055, 0.06), '#c9cdd1', rackX + 0.02, y, 0.11, { m: METAL });
     });
 
-    const star = []; let clampAt;
+    const high = [], live = k => 'ABC'.includes(k), arr = []; let clampAt; // every high-side terminal, and where arresters stand
+    const place = (i, k) => (B.sys === 'wye' ? spots[i][0] : n === 3 ? spots[i][0] : n === 2 ? [spots[0][0], 0, spots[1][0]][k] : [-0.34, 0.34][k]);
+    const hy = top + 0.09 * k, hb = B.two ? R * 0.42 : 0, metal = { m: METAL };
     wind.forEach((w, i) => {
-      const [x, z] = spots[i], c = COLORS[w.phase];
+      const [x, z] = spots[i], c = COLORS[w.h.find(live)];
       cur = AT.unit; const pop = new T.Group(), q = new T.Group(); pop.position.set(x, top, z); q.position.set(-x, -top, -z); pop.add(q); g.add(pop); pops.push({ g: pop, at: 0.25 + i * 0.13 });
       add(q, cyl(R, R, H, 28), '#aeb4b8', x, top - H / 2, z, { m: { metalness: 0.25, roughness: 0.55 } });
       add(q, cyl(R * 0.72, R * 1.04, 0.1 * k, 28), '#9aa0a5', x, top + 0.05 * k, z, { m: { metalness: 0.25 } });
       const band = add(q, cyl(R * 1.012, R * 1.012, 0.09, 28), c, x, top - H + 0.09, z); colored.push([band, c]);
-      const s = R * 0.95, label = new T.Mesh(new T.PlaneGeometry(s, s * 0.72), textMat([String(kva)], 128, 92, '#f7f5ee', '#1f1d2b', 58));
-      label.position.set(x, top - H * 0.62, z + R + 0.008); label.userData.s = cur; q.add(label);
+      const s = R * 0.95, plate = (h, y, m) => { const p = new T.Mesh(new T.PlaneGeometry(s, h), m); p.position.set(x, y, z + R + 0.008); p.userData.s = cur; q.add(p); };
+      plate(s * 0.58, top - H * 0.56, textMat([String(kva)], 128, 74, '#f7f5ee', '#1f1d2b', 52));
+      plate(s * 0.26, top - H * 0.76, textMat([`${B.two && B.pri.id === '34.5' ? 'W' : B.pri.prefix} 000000 ${cfg.suffix}`], 256, 66, '#1f1d2b', '#f2c230', 40)); // company number pattern: prefix = high side, suffix = low side
       // Tank hardware: cover band, lifting lugs, hanger brackets, relief valve, ground pad
-      const metal = { m: METAL };
       ring(q, R * 1.03, 0.016, '#868c92', x, top - 0.01, z, [Math.PI / 2, 0, 0]); add(q, box(0.05, 0.05, 0.06), '#c9cdd1', x + R * 0.6, top - 0.01, z + R * 0.88, metal);
-      for (const sx of [-1, 1]) { const a = x + sx * R * 0.72, b = z + R * 0.72; add(q, box(0.035, 0.12, 0.06), '#868c92', a, top - 0.17, b, { m: METAL, r: [0, sx * Math.PI / 4, 0] }); ring(q, 0.028, 0.011, '#868c92', a + sx * 0.02, top - 0.12, b + 0.02, [0, sx * Math.PI / 4, 0]); }
+      for (const sx of [-1, 1]) { const a = x + sx * R * 0.95, b = z + R * 0.3; add(q, box(0.035, 0.12, 0.06), '#868c92', a, top - 0.17, b, { m: METAL, r: [0, sx * 1.2, 0] }); ring(q, 0.028, 0.011, '#868c92', a + sx * 0.02, top - 0.12, b + 0.01, [0, sx * 1.2, 0]); }
       const side = Math.sign(x), hv = side ? V(-side, 0, 0) : V(0, 0, -1);
       for (const y of [top - 0.2, top - H + 0.2]) add(q, box(0.13, 0.15, 0.13), STEEL, x + hv.x * (R + 0.03), y, z + hv.z * (R + 0.03), metal);
-      const relief = V(x - R * 0.45, top - 0.1, z + R * 0.93); bar3(q, relief.clone().add(V(0.01, 0, -0.03)), relief, 0.022, BRONZE, metal); ring(q, 0.02, 0.005, '#c9cdd1', relief.x, relief.y - 0.025, relief.z + 0.012, [0, 0, 0]);
+      const relief = V(x, top - 0.09, z + R + 0.03); bar3(q, relief.clone().add(V(0, 0, -0.04)), relief, 0.02, BRONZE, metal); ring(q, 0.018, 0.005, '#c9cdd1', relief.x, relief.y - 0.022, relief.z + 0.01, [0, 0, 0]);
       const pad = V(x + R * 0.98, top - 0.12, z); add(q, box(0.05, 0.06, 0.06), BRONZE, pad.x + 0.01, pad.y, pad.z, metal);
-      // A floating star point needs a second full-voltage bushing. The other banks tie that end to the grounded tank.
-      const two = cfg.type === 'cdelta', hb = two ? R * 0.42 : 0, hy = top + 0.09 * k;
-      insulator(q, x - hb, hy, z, 0.34, '#d8d3c8');
-      const h1 = V(x - hb, hy + 0.36, z), h2 = two ? V(x + hb, hy + 0.36, z) : V(x + R, top - 0.12, z);
-      if (two) { insulator(q, x + hb, hy, z, 0.34, '#d8d3c8'); star.push(h2); }
-      for (const h of two ? [h1, h2] : [h1]) { add(q, cyl(0.014, 0.014, 0.1, 10), '#c9cdd1', h.x, h.y - 0.02, h.z, metal); add(q, box(0.05, 0.035, 0.035), BRONZE, h.x, h.y, h.z, metal); }
+      // H1 is on the left seen from the low side. A one-bushing pot has its H2 end on the tank.
+      const h1 = V(x - hb, hy + 0.36, z), h2 = B.two ? V(x + hb, hy + 0.36, z) : V(x + R, top - 0.12, z);
+      insulator(q, x - hb, hy, z, 0.34, '#d8d3c8'); if (B.two) insulator(q, x + hb, hy, z, 0.34, '#d8d3c8');
+      for (const h of B.two ? [h1, h2] : [h1]) { add(q, cyl(0.014, 0.014, 0.1, 10), '#c9cdd1', h.x, h.y - 0.02, h.z, metal); add(q, box(0.05, 0.035, 0.035), BRONZE, h.x, h.y, h.z, metal); }
       terms.push({ n: `H1.${i}`, p: h1.toArray() }, { n: `H2.${i}`, p: h2.toArray() });
-      const c1 = cutout(g, x, w.phase, lines[w.phase], lineY, lineZ, [V(x, 8.64, 0.42), V(x - hb, hy + 0.5, z * 0.8 + 0.08), h1]); if (!i) clampAt = c1;
-      cur = AT.cut; arrester(q, x - R - 0.1, top + 0.3, z, V(x - R * 0.97, top - 0.1, z)); cur = AT.hv; tube(g, [h1, V(x - R * 0.5, top + 0.62, z), V(x - R - 0.1, top + 0.32, z)], w.phase, 0.013);
-      cur = AT.bond; tube(g, [V(x - R - 0.1, top - 0.1, z), V(x - R - 0.08, top - 0.24, z + 0.02), V(x - R * 0.98, top - 0.34, z)], 'G', 0.013); // arrester base to tank
+      [h1, h2].forEach((p, j) => high.push({ i, j, k: w.h[j], p, q }));
+      w.h.forEach((k2, j) => { // neutral end of the winding, when it has its own bushing
+        if (k2 !== 'N' || !B.two) return; cur = AT.bond;
+        tube(g, j ? [h2, V(x + R * 1.18, top + 0.22, z), V(x + R * 1.15, top - 0.35, z - 0.06), V(x * 0.6 + 0.34, 7.1, 0.26), rack.N] : [h1, V(x - R * 1.18, top + 0.22, z), V(x - R * 1.15, top - H * 0.6, z), V(x - R * 0.6, top - H - 0.14, z), V(x * 0.4 + 0.2, 6.75, 0.4), rack.N], 'N', 0.016);
+      });
 
       delay = 0.75 + i * 0.15;
-      // Low-side bushings on the front of the tank
-      const by = top - 0.2 * k, bz = z + R + 0.05;
-      const bush = dx => { cur = AT.unit; add(q, box(0.035, 0.06, 0.02), '#c9cdd1', x + dx, by, bz + 0.075, metal); cur = AT.lv; add(q, cyl(0.026, 0.026, 0.07, 10), '#c9cdd1', x + dx, by - 0.055, bz + 0.09, metal); cur = AT.unit; add(q, cyl(0.032, 0.032, 0.13, 10), '#d8d3c8', x + dx, by, bz, { r: [Math.PI / 2, 0, 0] }); return V(x + dx, by, bz + 0.07); };
-      const run = (from, key, i2) => {
-        cur = key === 'N' ? AT.bond : AT.lv;
-        const to = rack[key] || rack.N, low = to.y - 0.2 - i2 * 0.05;
-        tube(g, [from, V(from.x, by - 0.3, from.z + 0.05), V(from.x * 0.75 + rackX * 0.25, Math.min(by - H * 0.95, low + 0.55), Math.max(0.42, from.z * 0.75)), V(rackX + 0.03, low + 0.05, 0.3), to], key, 0.023, key !== 'N');
+      // Low-side bushings around the front of the tank, in nameplate order
+      const by = top - 0.2 * k, bz = z + R + 0.05, names = order(B), ang = names.length === 4 ? [-0.95, -0.33, 0.33, 0.95] : [-0.62, 0, 0.62], at = {};
+      names.forEach((t, j) => {
+        const d = V(Math.sin(ang[j]), 0, Math.cos(ang[j])), on = r => V(x + d.x * r, by, z + d.z * r), p = on(R + 0.12); at[t] = p;
+        cur = AT.unit; bar3(q, on(R - 0.03), on(R + 0.1), 0.032, '#d8d3c8'); add(q, box(0.035, 0.06, 0.035), '#c9cdd1', p.x, by, p.z, metal);
+        if (w.x[t]) { cur = AT.lv; add(q, cyl(0.026, 0.026, 0.07, 10), '#c9cdd1', p.x, by - 0.055, p.z + 0.015, metal); } // lug, only where something is connected
+        terms.push({ n: `${t}.${i}`, p: p.toArray() });
+      });
+      const run = (t, i2) => {
+        const from = at[t], key = w.x[t], to = rack[key], low = to.y - 0.2 - i2 * 0.05, n2 = key === 'N';
+        cur = n2 ? AT.bond : AT.lv;
+        tube(g, [from, V(from.x, by - 0.3, from.z + 0.05), ...(n2 ? [V(from.x * 0.6 + 0.12, NY + 0.35, Math.max(0.4, bz * 0.7))] : [V(from.x * 0.75 + rackX * 0.25, Math.min(by - H * 0.95, low + 0.55), Math.max(0.42, from.z * 0.75)), V(rackX + 0.03, low + 0.05, 0.3)]), to], key, n2 ? 0.02 : 0.023, !n2);
       };
-      const term = (n, dx) => { const p = bush(dx); terms.push({ n: `${n}.${i}`, p: p.toArray() }); return p; };
-      run(term('X1', -R * 0.48), w.ends[0], i); run(term('X3', R * 0.48), w.ends[1], i + 1);
-      if (w.tap) { // grounded mid-point
-        const m = term('X2', 0); cur = AT.bond;
-        tube(g, [m, V(x, by - 0.3, bz + 0.05), V(x * 0.6 + 0.12, NY + 0.35, Math.max(0.4, bz * 0.7)), rack.N], 'N', 0.02);
-      }
-      const say = k2 => k2 === 'N' ? 'the neutral' : k2.length === 2 ? `line ${k2[1]}` : `leg ${k2}`;
-      const vHi = two ? 'H2 goes to the star point shared by the three pots. It is not grounded.' : 'H2 is the tank end of the winding, tied to the neutral and ground.';
-      stops.push({ t: `Pot ${i + 1}: high side`, d: `H1 connects through the fuse cutout to phase ${w.phase} of the line. ${vHi}`, look: V(x, top + 0.42, z), from: V(0.7, 0.75, 2.7), terms: { H1: h1, H2: h2 } });
-      stops.push({ t: `Pot ${i + 1}: low side`, d: `X1 goes to ${say(w.ends[0])} and X3 to ${say(w.ends[1])}.${w.tap ? ` X2, the winding mid-point, is grounded${w.tap === 'N' ? ' and becomes the neutral' : ' at the pole'}.` : ''}`, look: V(x, by - 0.28, bz), from: V(0.35, 0.35, 2), terms: Object.fromEntries(terms.filter(t => t.n.startsWith('X') && t.n.endsWith(`.${i}`)).map(t => [t.n.slice(0, 2), V(...t.p)])) });
-      cur = AT.bond; // Primary neutral end (H2)
-      tube(g, [V(x + R, top - 0.12, z), V(x * 0.6 + 0.3, 7.2, 0.24), rack.N], two ? 'G' : 'N', 0.015); // grounds the tank, and the winding too unless the star floats
+      const link = (s1, s2, key) => { cur = AT.lv; const a = at[s1], b = at[s2]; tube(g, [a, a.clone().lerp(b, 0.5).add(V(0, -0.02, 0.06)), b], key, 0.021); };
+      if (B.four) { if (w.x.X3 === 'join') link('X3', 'X2', COPPER); else { link('X1', 'X3', w.x.X1); link('X2', 'X4', 'N'); } run('X1', i); run('X4', i + 1); }
+      else { run('X1', i); run('X3', i + 1); if (w.x.X2) run('X2', i); }
+      stops.push({ t: `Pot ${i + 1}: high side`, pot: i, d: highText(B, w), look: V(x, top + 0.42, z), from: V(0.7, 0.75, 2.7), terms: { H1: h1, H2: h2 } });
+      stops.push({ t: `Pot ${i + 1}: low side`, pot: i, d: lowText(B, w), look: V(x, by - 0.28, bz), from: V(0.2, 0.5, 2.15), terms: { ...at } });
+      cur = AT.bond; // tank ground. On a one-bushing pot this is also the neutral end of the winding.
+      tube(g, [V(x + R, top - 0.12, z), V(x * 0.6 + 0.3, 7.2, 0.24), rack.N], B.two ? 'G' : 'N', 0.015);
     });
-    delay = 0.6; cur = AT.bond;
-    // Star point: joins the second bushings to each other and to nothing else.
+
+    // Feeds. On a wye line each pot has its own cutout. On a delta line each phase has one, and jumpers carry it to the next pot.
+    const feeds = B.sys === 'wye' ? high.filter(h => live(h.k)).map(h => ({ h, x: place(h.i) }))
+      : [...new Set(high.map(h => h.k))].sort().map((key, j) => ({ h: high.find(h => h.k === key && h.i === j && !h.j) || high.find(h => h.k === key), x: place(j, j) }));
+    const used = {};
+    for (const { h, x } of feeds) {
+      const dup = used[h.k] = (used[h.k] || 0) + 1, [, z] = spots[h.i], px = spots[h.i][0], sd = h.j ? 1 : -1;
+      const c1 = cutout(g, x, h.k, lines[h.k], lineY, lineZ, [V(x, 8.64, 0.42), V(h.p.x, hy + 0.5, z * 0.8 + 0.08), h.p], (dup - 1) * 0.4); clampAt ??= c1;
+      const ax = px + sd * (R + 0.1), az = z - (h.j ? 0.14 : 0), ex = px + sd * R * 0.97;
+      cur = AT.cut; arrester(h.q, ax, top + 0.3, az, V(ex, top - 0.1, az)); cur = AT.hv; tube(g, [h.p, V(px + sd * R * 0.75, top + 0.62, az), V(ax, top + 0.32, az)], h.k, 0.013);
+      cur = AT.bond; tube(g, [V(ax, top - 0.1, az), V(px + sd * (R + 0.08), top - 0.24, az + 0.02), V(px + sd * R * 0.98, top - 0.34, az)], 'G', 0.013); // arrester base to tank
+      arr.push(V(ax, top + 0.12, az));
+    }
+    delay = 0.6;
+    if (B.sys === 'delta') { // phase jumpers from pot to pot
+      cur = AT.hv;
+      for (const { h } of feeds) for (const o of high) if (o.k === h.k && o !== h) {
+        const a = h.p, b = o.p, far = Math.abs(h.i - o.i) > 1, m = a.clone().lerp(b, 0.5);
+        tube(g, far ? [a, V(a.x * 0.6, a.y + 0.16, -0.12), V(0, a.y + 0.16, -0.36), V(b.x * 0.6, b.y + 0.16, -0.12), b] : [a, m.add(V(0, 0.15, 0)), b], h.k, 0.018);
+      }
+    }
+    // Star point: joins the H2 bushings to each other and to nothing else.
+    const star = high.filter(h => h.k === 'star').map(h => h.p); cur = AT.bond;
     for (let i = 1; i < star.length; i++) tube(g, [star[i - 1], star[i - 1].clone().lerp(star[i], 0.5).add(V(0, 0.16, 0)), star[i]], '#7d6bb0', 0.022);
+    if (B.ground) { cur = AT.bond; const a = rack[B.ground]; tube(g, [a, V(rackX + 0.14, a.y + 0.15, 0.2), rack.N], 'G', 0.018); }
 
     delay = 1.3; cur = AT.lv; serviceDrop(g, secKeys, rack, hot);
-    const ps = wind.map(w => w.phase), all = ps.length === 1 ? `phase ${ps[0]}` : `phases ${ps.slice(0, -1).join(', ')} and ${ps.at(-1)}`;
+    const ps = [...new Set(feeds.map(f => f.h.k))], all = ps.length === 1 ? `phase ${ps[0]}` : `phases ${ps.slice(0, -1).join(', ')} and ${ps.at(-1)}`;
     const x0 = spots[0][0], z0 = spots[0][1], by0 = top - 0.2 * k;
     stops.unshift(
-      { t: n === 1 ? 'From the line to the pot' : 'The bank from line to pots', d: `${n === 1 ? 'One tap comes off phase A and passes through a fuse cutout to the pot.' : `Taps come off ${all}. Each passes through its own fuse cutout, then to a pot.`}${cfg.type === 'odelta' ? ' Phase B has no tap in this bank.' : ''}`, look: V(0, 9.2, 0.4), from: V(1.5, 0.6, 5.4), terms: {} },
+      { t: n === 1 ? 'From the line to the pot' : 'The bank from line to pots', d: `${ps.length === 1 && n === 1 ? 'One tap comes off phase A and passes through a fuse cutout to the pot.' : `Taps come off ${all}. Each passes through its own fuse cutout, then to a pot.${B.sys === 'delta' && n > 1 ? ' Jumpers between the high-side bushings carry each phase to the next pot.' : ''}`}${B.sys === 'wye' && n === 2 && !B.fault ? ` Phase ${[...'ABC'].find(k2 => !ps.includes(k2))} has no tap in this bank.` : ''}`, look: V(0, 9.2, 0.4), from: V(1.5, 0.6, 5.4), terms: {} },
       { t: 'Line tap', d: 'The stirrup takes the wear, so the clamp never bites the line itself. The clamp goes on and comes off with a hot stick.', look: clampAt.clamp, from: V(0.8, 0.1, 1.5), parts: [['Phase conductor', clampAt.line], ['Stirrup', clampAt.tap], ['Hot-line clamp', clampAt.clamp]] },
-      { t: 'Fuse cutout', d: 'Line on top, load at the bottom. When the link melts, the tube drops and hangs open.', look: V(x0, 9.12, 0.55), from: V(1.15, 0.3, 1.25), parts: cutoutParts(x0), fuse: true },
-      { t: 'Lightning arrester', d: 'It sits beside the bushing with short leads, because every bit of lead length adds surge voltage across the winding.', look: V(x0 - R - 0.1, top + 0.12, z0), from: V(-0.5, 0.3, 1.5), parts: [['Line lead, from H1', V(x0 - R - 0.1, top + 0.33, z0)], ['Arrester body', V(x0 - R - 0.1, top + 0.15, z0)], ['Strap to the tank', V(x0 - R - 0.03, top - 0.06, z0)], ['Disconnector', V(x0 - R - 0.1, top - 0.08, z0)], ['Ground lead', V(x0 - R - 0.07, top - 0.25, z0 + 0.02)]] },
-      { t: 'Pot hardware', d: 'Lift by the lugs, never by the bushings. The number on the tank is the kVA.', look: V(x0, top - H * 0.32, z0), from: V(0.55, 0.45, 2.7), parts: [['Cover band', V(x0 + R * 0.6, top, z0 + R * 0.9)], ['Lifting lug', V(x0 - R * 0.75, top - 0.14, z0 + R * 0.75)], ['Pressure relief valve', V(x0 - R * 0.45, top - 0.1, z0 + R * 0.95)], ['Low-side bushing', V(x0 + R * 0.48, by0, z0 + R + 0.09)], ['Tank ground pad', V(x0 + R, top - 0.12, z0)], [n === 1 ? 'Pole bracket' : 'Hanger bracket', n === 1 ? V(x0, top - H + 0.2, z0 - R) : V(x0 + R + 0.05, top - H + 0.2, z0 + 0.06)]] });
+      { t: 'Fuse cutout', d: 'Line on top, load at the bottom. When the link melts, the tube drops and hangs open.', look: V(feeds[0].x, 9.12, 0.55), from: V(1.15, 0.3, 1.25), parts: cutoutParts(feeds[0].x), fuse: true },
+      { t: 'Lightning arrester', d: 'It sits beside the bushing with short leads, because every bit of lead length adds surge voltage across the winding.', look: arr[0], from: V(-0.5, 0.3, 1.5), parts: [['Line lead, from H1', V(x0 - R - 0.1, top + 0.33, z0)], ['Arrester body', V(x0 - R - 0.1, top + 0.15, z0)], ['Strap to the tank', V(x0 - R - 0.03, top - 0.06, z0)], ['Disconnector', V(x0 - R - 0.1, top - 0.08, z0)], ['Ground lead', V(x0 - R - 0.07, top - 0.25, z0 + 0.02)]] },
+      { t: 'Pot hardware', d: 'Lift by the lugs, never by the bushings. The big number is the kVA. In the company number, the first letter gives the high-side voltage and the last letter the low side.', look: V(x0, top - H * 0.32, z0), from: V(0.55, 0.45, 2.7), parts: [['Cover band', V(x0 + R * 0.6, top, z0 + R * 0.9)], ['Lifting lug', V(x0 - R * 0.98, top - 0.13, z0 + R * 0.32)], ['Pressure relief valve', V(x0, top - 0.09, z0 + R + 0.03)], ['Low-side bushing', V(x0 + R * 0.6, by0, z0 + R * 0.9)], ['Company number', V(x0, top - H * 0.76, z0 + R)], ['Tank ground pad', V(x0 + R, top - 0.12, z0)], [n === 1 ? 'Pole bracket' : 'Hanger bracket', n === 1 ? V(x0, top - H + 0.2, z0 - R) : V(x0 + R + 0.05, top - H + 0.2, z0 + 0.06)]] });
     if (star.length) stops.push({ t: 'Floating star point', d: 'The purple jumper joins the three H2 bushings to each other only. Follow it: it never reaches the neutral.', look: V(0, top + 0.62, 0.3), from: V(0.9, 1.5, 2.9), terms: { Star: star[1] } });
-    stops.push({ t: 'Secondary rack', d: `From the top: neutral, then ${hot.map(k2 => k2.length === 2 ? `line ${k2[1]}` : `leg ${k2}`).join(', ')}. ${cfg.type === 'single2' ? 'The neutral stays on the pole. Only the two hot wires go to the house.' : 'The neutral is tied to the ground wire here.'}`, look: V(rackX, NY - 0.45, 0.15), from: V(1.6, 0.5, 2.2), terms: Object.fromEntries([...hot, 'N'].map(k2 => [k2, rack[k2]])) });
+    stops.push({ t: 'Secondary rack', d: `From the top: neutral, then ${hot.map(k2 => k2.length === 2 ? `line ${k2[1]}` : `leg ${k2}`).join(', ')}. ${B.ground ? `${nodeName(B.ground)[0].toUpperCase() + nodeName(B.ground).slice(1)} is tied to the neutral and ground here.` : secKeys.includes('N') ? 'The neutral is tied to the ground wire here.' : 'The neutral stays on the pole. Only the two hot wires go to the house.'}`, look: V(rackX, NY - 0.45, 0.15), from: V(1.6, 0.5, 2.2), terms: Object.fromEntries([...hot, 'N'].map(k2 => [k2, rack[k2]])) });
+    if (B.fault) stops.unshift({ t: `Wrong on purpose: ${B.fault.chip}`, d: B.fault.d, look: V(0, 7.9, 0.5), from: V(0.4, 0.7, 5), terms: {} });
     stops.push(groundStop(), meterStop(cfg));
     const bank = { look: V(0, 8.4, 0.4), from: V(1.6, 0.9, 6.4) };
     steps = [
       { t: 'Start: the bare pole', d: 'The line is already up. Nothing is tapped to it yet.', look: V(0, 8.6, 0.4), from: V(1.6, 0.8, 7) },
       { t: 'Bolt on the hardware', d: `Crossarm and braces for the cutouts, ${n > 1 ? 'bank brackets, ' : ''}and the secondary rack with its spools.`, look: V(0, 7.6, 0.4), from: V(1.6, 0.8, 6.4) },
-      { t: 'Ground and neutral first', rod: true, d: 'Drive the rod, run the ground wire up the pole and join it to the system neutral.', look: V(0.2, 2.7, 0.2), from: V(3, 1.4, 11) },
-      { t: n > 1 ? 'Hang the pots' : 'Hang the pot', d: 'Lift upright by the lugs and seat the brackets. Check that the kVA, voltages and tap setting match before lifting.', ...bank },
+      { t: 'Ground and neutral first', rod: true, d: B.sys === 'wye' ? 'Drive the rod, run the ground wire up the pole and join it to the system neutral.' : 'Drive the rod and run the ground wire up the pole to the rack neutral. This delta line has no neutral wire of its own.', look: V(0.2, 2.7, 0.2), from: V(3, 1.4, 11) },
+      { t: n > 1 ? 'Hang the pots' : 'Hang the pot', d: 'Lift upright by the lugs and seat the brackets. Before lifting, check the nameplate: kVA, voltages, polarity, tap setting, and the inside link on a dual voltage pot.', ...bank },
       { t: 'Mount cutouts and lightning arresters', d: 'Leave every fuse tube hanging open. The bank stays dead until the last step.', look: V(0, 8.8, 0.4), from: V(1.6, 0.8, 5) },
-      { t: 'Bond the grounds', d: `Tank, arrester bases and ${star.length ? 'low-side mid-point go to the neutral. The purple star jumper joins the H2 bushings and stays off ground' : 'the H2 end of the winding go to the neutral'}.`, look: V(0, 7.6, 0.4), from: V(1.7, 1, 5.4) },
-      { t: 'Connect the low side', d: `Pot leads go to the rack, then the service drop.`, look: V(1, 6.9, 0.6), from: V(2.4, 1, 7) },
+      { t: 'Bond the grounds', d: `Tanks and arrester bases go to ground. ${star.length ? 'The purple star jumper joins the H2 bushings and stays off ground.' : B.sys === 'wye' ? 'The H2 ends go to the neutral.' : ''} ${B.ground ? `${nodeName(B.ground)[0].toUpperCase() + nodeName(B.ground).slice(1)} is grounded at the rack.` : ''} ${!B.four && wind.some(w => !w.x.X2) ? 'Take the X2 strap off every pot whose X2 is left open.' : ''}`.replace(/ +/g, ' ').trim(), look: V(0, 7.6, 0.4), from: V(1.7, 1, 5.4) },
+      { t: 'Connect the low side', d: `${B.four ? (cfg.link === 'par' ? 'Join X1 to X3 and X2 to X4 on each pot. ' : 'Join X3 to X2 on each pot, clear of the tank. ') : ''}Pot leads go to the rack, then the service drop.`, look: V(1, 6.9, 0.6), from: V(2.4, 1, 7) },
       { t: 'Connect the high side', d: 'Cutout to H1, arrester lead, then the tap to the line. The high side is always the last to be connected.', look: V(0, 9.2, 0.4), from: V(1.6, 0.6, 5.4) },
-      { t: 'Close the fuses and test', d: `Close each tube with a hot stick. Before connecting load, check the voltages${n > 1 ? ' and phase rotation' : ''}.${cfg.type === 'cdelta' ? ' Crews first leave one corner of the delta open, and close it only if the gap reads near zero.' : ''}`, ...bank },
+      { t: 'Close the fuses and test', d: `Close each tube with a hot stick. With the customer main switch open, check every voltage${n > 1 ? ' and the phase sequence' : ''} there first.${cfg.type === 'cdelta' ? ' Crews first leave one corner of the delta open and close it only if the gap reads near zero. One pot with reversed polarity makes it read 480 V.' : ''}`, ...bank },
     ];
   }
   const groundStop = () => ({ t: 'Grounding', rod: true, d: 'One wire ties the neutral, tank and arresters to a rod driven into the soil. Moulding covers the wire where people can reach.', look: V(0.28, 0.95, 0.2), from: V(2.4, 1.3, 6.4), parts: [['Ground wire', V(0.25, 2.75, 0.2)], ['Moulding', V(0.27, 1.6, 0.24)], ['Rod clamp', V(0.32, 0.3, 0.26)], ['Ground rod, buried', V(0.33, -0.55, 0.24)]] });
@@ -462,7 +485,7 @@ export function createScene(canvas, tagLayer, onPick) {
       { t: 'Mount cutouts and lightning arresters', d: 'Leave every fuse tube hanging open. The unit stays dead until the last step.', ...riser },
       { t: 'Connect the low side', d: 'Bolt the low-voltage cables to the spades on the right, matching the phase marks.', ...unit },
       { t: 'Connect the high side', d: 'Taps, riser cables and elbows. The high side is always the last to be connected.', look: V(1.4, 4.6, 0.8), from: V(3.6, 2, 13) },
-      { t: 'Close the fuses and test', d: 'Close each tube with a hot stick. Before connecting load, check the voltages and phase rotation.', ...riser },
+      { t: 'Close the fuses and test', d: 'Close each tube with a hot stick. With the customer main switch open, check every voltage and the phase sequence there first.', ...riser },
     ];
   }
 
@@ -635,7 +658,7 @@ shift(); dirty = true; if (still === true) return;
   const S = new T.Vector3(); let lastLines = '';
   const toScreen = v => { S.copy(v).project(camera); return { x: (S.x + 1) / 2 * W, y: (1 - S.y) / 2 * H, z: S.z }; };
   function equipmentBox() {
-    const [lo, hi] = state.mount === 'pad' ? [V(1.9, 0.1, 1.2), V(4.3, 1.9, 2.9)] : state.cfg.pots === 1 ? [V(-0.7, 6.6, -0.3), V(0.7, 9.5, 1.3)] : [V(-1.6, 6.6, -0.4), V(1.6, 9.5, 1.3)];
+    const [lo, hi] = state.mount === 'pad' ? [V(1.9, 0.1, 1.2), V(4.3, 1.9, 2.9)] : st.pots.length === 1 ? [V(-0.7, 6.6, -0.3), V(0.7, 9.5, 1.3)] : [V(-1.6, 6.6, -0.4), V(1.6, 9.5, 1.3)];
     const b = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
     for (const x of [lo.x, hi.x]) for (const y of [lo.y, hi.y]) for (const z of [lo.z, hi.z]) {
       const p = toScreen(V(x, y, z)); b.l = Math.min(b.l, p.x); b.r = Math.max(b.r, p.x); b.t = Math.min(b.t, p.y); b.b = Math.max(b.b, p.y);
@@ -723,5 +746,5 @@ shift(); dirty = true; if (still === true) return;
   }
   requestAnimationFrame(frame);
 
-  return { build, stops: () => stops.map(({ t, d, parts, fuse }) => ({ t, d, fuse, parts: parts?.map(p => p[0]) })), inspect: (i, now) => inspect(i, now, stops), steps: () => steps.map(({ t, d }) => ({ t, d })), setFuse, assemble: (i, now) => inspect(i, now, steps), setBar(px, sx = 0) { bar = px; side = sx; if (calm) { barNow = px; sideNow = sx; if (W) shift(); } dirty = true; }, trace: () => ({ wires, terms, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), setProbes, setView, nudge, setLabels(v) { labelsOn = v; dirty = true; }, setFlow(v) { flowOn = v; applyLook(); }, setField(v) { field = v; applyLook(); } };
+  return { build, stops: () => stops.map(({ t, d, parts, fuse, pot }) => ({ t, d, fuse, pot, parts: parts?.map(p => p[0]) })), inspect: (i, now) => inspect(i, now, stops), steps: () => steps.map(({ t, d }) => ({ t, d })), setFuse, assemble: (i, now) => inspect(i, now, steps), setBar(px, sx = 0) { bar = px; side = sx; if (calm) { barNow = px; sideNow = sx; if (W) shift(); } dirty = true; }, trace: () => ({ wires, terms, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }), setProbes, setView, nudge, setLabels(v) { labelsOn = v; dirty = true; }, setFlow(v) { flowOn = v; applyLook(); }, setField(v) { field = v; applyLook(); } };
 }
