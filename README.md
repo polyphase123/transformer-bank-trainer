@@ -34,9 +34,10 @@ Then open http://localhost:8000. To host it, serve the repository root as a stat
 
 ## Test
 
-    node --test tests/*.mjs
+    node --test tests/phasor.test.mjs
+    node tests/trace.mjs && python3 tests/solve.py trace.json
 
-`tests/solve.py` is a second, independent check. It takes the end points of the wires drawn in 3D (`trace()` in `scene.js`), works out what is connected to what, and solves that circuit without using `phasor.js`.
+The second line is an independent check and needs `playwright-core` and Chrome. `tests/solve.py` takes the end points of the wires drawn in 3D (`trace()` in `scene.js`), works out what is connected to what, and solves that circuit without using `phasor.js`.
 
 ## Files
 

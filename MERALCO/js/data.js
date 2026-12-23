@@ -112,7 +112,7 @@ export const GLOSSARY = [
 ];
 
 export const SOURCES = [
-  { t: 'MERALCO, Service Application Process (Power Up Forum deck), Annexes 1, 2, 4 and 5', n: 'File: MERALCO Manual.pdf in the DER Rules folder. Service voltages, wire counts and kVA limits.' },
+  { t: 'MERALCO, Service Application Process (Power Up Forum deck), Annexes 1, 2, 4 and 5', n: 'Service voltages, wire counts and kVA limits.' },
   { t: 'MERALCO, Electrical Design Standards (Power Up Forum deck)', n: 'Padmount and vault transformer types, nameplate voltages and kVA ranges. It gives no pole-pot sizes or bank wiring.', u: 'https://meralcomain.s3-ap-southeast-1.amazonaws.com/documents/presentation/2017-09/meralco-power-up-forum_electrical-design-standards.pdf' },
   { t: 'Hubbell (Chance), cutout installation manual P700-1128', n: 'Cutout parts, mounting and how the tube is closed.', u: 'https://hubbellcdn.com/installationmanuals/P700-1128.pdf' },
   { t: 'ERMCO, Single Phase Pole Instruction Manual', n: 'Lifting by the lugs, and the order: neutral, then low voltage, then high voltage.', u: 'https://www.ermco-eci.com/wp-content/uploads/2021/11/11-04-21-Single-Phase-Pole-Instruction-Manual.pdf' },
