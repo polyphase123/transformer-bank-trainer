@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MERALCO Transformer Bank Trainer</title>
+<meta name="claude:search" content="Interactive 3D trainer for distribution transformer bank connections on MERALCO service voltages. Pick a connection, orbit a street scene with a pole or padmount transformer, and tap two wires to read the voltage. Includes a phasor voltage map, waveforms, guided lessons and a glossary. Dusk street scene beside a light control panel.">
+<meta name="description" content="Interactive 3D trainer for the distribution transformer connections behind MERALCO service voltages.">
+<meta name="theme-color" content="#23264d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%2323264d%27/%3E%3Cpath d=%27M16 6v10M16 16l-9 7M16 16l9 7%27 stroke=%27%23ffd84d%27 stroke-width=%273.5%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand"><h1>Bank Trainer</h1><span>MERALCO service voltages</span></div>
+    <nav aria-label="Mode">
+      <button id="mGuided" aria-pressed="false">Guided</button>
+      <button id="mExplore" aria-pressed="true">Explore</button>
+      <button id="openGloss">Glossary</button>
+    </nav>
+  </header>
+
+  <section id="stage" aria-label="3D view of the transformer and building">
+    <canvas id="gl"></canvas>
+    <div id="tags"></div>
+    <p id="note">Training only. Not a wiring guide.</p>
+    <p id="noGl" hidden>This browser could not start 3D graphics. The voltage map, tester and lessons still work.</p>
+    <div id="cam" role="toolbar" aria-label="View">
+      <button data-view="whole">Whole job</button>
+      <button data-view="top">Line</button>
+      <button data-view="pots">Pots</button>
+      <button data-view="building">Building</button>
+      <button data-act="left" aria-label="Turn left">←</button>
+      <button data-act="right" aria-label="Turn right">→</button>
+      <button data-act="in" aria-label="Zoom in">+</button>
+      <button data-act="out" aria-label="Zoom out">−</button>
+      <button id="flow" aria-pressed="true">Power flow</button>
+      <button id="field" aria-pressed="false">Field look</button>
+    </div>
+  </section>
+
+  <section id="meter" aria-live="polite">
+    <div class="leads"><div><i>1</i><span id="p1">tap a point</span></div><div><i>2</i><span id="p2">tap a point</span></div></div>
+    <output id="volts">– – –</output>
+    <button id="clear">Clear</button>
+  </section>
+
+  <section id="panel">
+    <div id="lesson" hidden></div>
+    <div id="cfgs" class="chips slide" role="group" aria-label="Connection"></div>
+    <div class="row head">
+      <h2>Voltage map</h2>
+      <div class="seg" role="group" aria-label="Map side">
+        <button data-side="high">High side</button><button data-side="low">Low side</button><button data-side="waves">Waves</button>
+      </div>
+    </div>
+    <svg id="map" role="img" aria-label="Voltage map"></svg>
+    <p id="mapNote" class="fine"></p>
+    <p id="why"></p>
+
+    <h3>Put a probe on</h3><div id="probes" class="chips"></div>
+    <div class="two">
+      <div><h3>Mounting</h3><div id="mounts" class="chips"></div></div>
+      <div><h3>Primary line</h3><div id="pris" class="chips"></div></div>
+    </div>
+    <h3 id="kvaHead">Size of each pot, kVA</h3><div id="kvas" class="chips"></div>
+    <h3>Show voltages as</h3><div id="bases" class="chips"></div>
+
+    <article id="info"></article>
+  </section>
+</div>
+
+<dialog id="gloss" aria-labelledby="gh">
+  <div class="row head"><h2 id="gh">Glossary</h2><button id="closeGloss">Close</button></div>
+  <dl id="glossList"></dl>
+  <h3>Sources</h3><ul id="srcList"></ul>
+  <p class="fine">Independent training aid. Not affiliated with or endorsed by MERALCO. Only qualified and authorized people should work on or test electrical lines.</p>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
