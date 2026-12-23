@@ -13,7 +13,7 @@ Each utility has its own folder. The first is `MERALCO/`.
 | 230 V wye, 4-wire | 3, or padmount | 230 V | 133 V | Service in MERALCO files |
 | 400Y/230 V | 3, or padmount | 400 V | 230 V | Service in MERALCO files |
 | 460Y/265 V | 3, or padmount | 460 V | 265 V | Service in MERALCO files |
-| 230 V closed delta, 4-wire | 3 | 230 V | 115 V, high leg 199 V | Field practice, not in the files |
+| 230 V closed delta, 4-wire | 3 | 230 V | 115 V, high leg (b) 199 V | Field practice, not in the files |
 | 230 V open delta, 4-wire | 2 | 230 V | 115 V, high leg 199 V | Field practice, not in the files |
 
 How the pots are wired inside each bank is engineering inference from the service and nameplate voltages. The app labels this on every connection.
@@ -31,6 +31,8 @@ Then open http://localhost:8000. To host it, serve the repository root as a stat
 ## Test
 
     node --test tests/*.mjs
+
+`tests/solve.py` is a second, independent check. It takes the end points of the wires drawn in 3D (`trace()` in `scene.js`), works out what is connected to what, and solves that circuit without using `phasor.js`.
 
 ## Files
 

@@ -13,7 +13,7 @@
 <body>
 <div id="app">
   <header>
-    <div class="brand"><h1>Bank Trainer</h1><span>MERALCO service voltages</span></div>
+    <div class="brand"><h1>MERALCO banks</h1><span>Training only, not a wiring guide</span></div>
     <nav aria-label="Mode">
       <button id="mGuided" aria-pressed="false">Guided</button>
       <button id="mExplore" aria-pressed="true">Explore</button>
@@ -24,13 +24,14 @@
   <section id="stage" aria-label="3D view of the transformer and building">
     <canvas id="gl"></canvas>
     <div id="tags"></div>
-    <p id="note">Training only. Not a wiring guide.</p>
     <p id="noGl" hidden>This browser could not start 3D graphics. The voltage map, tester and lessons still work.</p>
     <div id="cam" role="toolbar" aria-label="View">
+      <button id="openIns">Inspect</button>
       <button data-view="whole">Whole job</button>
       <button data-view="top">Line</button>
       <button data-view="pots">Pots</button>
       <button data-view="building">Building</button>
+      <button id="labels" aria-pressed="true">Labels</button>
       <button data-act="left" aria-label="Turn left">←</button>
       <button data-act="right" aria-label="Turn right">→</button>
       <button data-act="in" aria-label="Zoom in">+</button>
@@ -38,9 +39,14 @@
       <button id="flow" aria-pressed="true">Power flow</button>
       <button id="field" aria-pressed="false">Field look</button>
     </div>
+    <div id="inspect" role="region" aria-label="Inspect connections" hidden>
+      <div aria-live="polite"><span id="insN"></span><h2 id="insT"></h2><p id="insD"></p></div>
+      <div class="go"><button id="insPrev">Back</button><button id="insNext">Next</button><button id="insEnd">Done</button></div>
+      <p id="hint">Drag to turn, pinch to zoom, double tap to move in.</p>
+    </div>
   </section>
 
-  <section id="meter" aria-live="polite">
+  <section id="meter">
     <div class="leads"><div><i>1</i><span id="p1">tap a point</span></div><div><i>2</i><span id="p2">tap a point</span></div></div>
     <output id="volts">– – –</output>
     <button id="clear">Clear</button>
@@ -57,7 +63,7 @@
     </div>
     <svg id="map" role="img" aria-label="Voltage map"></svg>
     <p id="mapNote" class="fine"></p>
-    <p id="why"></p>
+    <p id="why" aria-live="polite"></p>
 
     <h3>Put a probe on</h3><div id="probes" class="chips"></div>
     <div class="two">

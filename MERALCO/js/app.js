@@ -2,6 +2,7 @@ import { CONFIGS, PRIMARIES, POLE_KVA, BASIS, GLOSSARY, SOURCES, LESSONS } from 
 import { solve, readVolts, rating, explain, pointName } from './phasor.js';
 import { drawMap } from './map.js';
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = id => document.getElementById(id);
 const fmt = (n, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d });
 const s = { cfg: CONFIGS[2], pri: PRIMARIES[0], mount: 'pole', kva: 50, basis: 'nominal', side: 'low', probes: [], guided: false, step: 0, solved: false };
@@ -18,9 +19,9 @@ const kvaList = () => s.mount === 'pad' ? s.cfg.padKva : POLE_KVA;
 function setConfig(cfg, mount = s.mount) {
   s.cfg = cfg; s.mount = mount === 'pad' && cfg.padKva ? 'pad' : 'pole';
   if (!kvaList().includes(s.kva)) s.kva = s.mount === 'pad' ? cfg.padKva[Math.min(4, cfg.padKva.length - 1) >> 1] : 50;
-  s.probes = []; rebuild();
+  s.probes = []; endInspect(); rebuild('all');
 }
-function rebuild() { sol = solve(s.cfg, s.pri, s.basis); scene?.build(s); render(); }
+function rebuild(how) { sol = solve(s.cfg, s.pri, s.basis); if (how) scene?.build(s, how); render(); }
 
 function pick(k) {
   if (!sol.points[k]) return;
@@ -33,16 +34,49 @@ function pick(k) {
   render();
 }
 
+// The reading runs up to its value, like a digital meter settling.
+let shown = null, vRaf = 0;
+function showVolts(v) {
+  cancelAnimationFrame(vRaf); const el = $('volts'), from = shown || 0; shown = v;
+  if (v === null) { el.textContent = '– – –'; return; }
+  if (calm || from === v) { el.textContent = `${fmt(v)} V`; return; }
+  const t0 = performance.now(), step = now => {
+    const u = Math.min(1, Math.max(0, (now - t0) / 380)); el.textContent = `${fmt(Math.round(from + (v - from) * (1 - (1 - u) ** 3)))} V`;
+    if (u < 1) vRaf = requestAnimationFrame(step);
+  };
+  vRaf = requestAnimationFrame(step);
+}
+
+// ---------- inspect mode ----------
+let at = -1;
+function inspect(i) {
+  const list = scene?.stops() || []; if (!list.length) return;
+  const first = at < 0; at = (i + list.length) % list.length;
+  $('app').classList.add('big'); $('inspect').hidden = false; $('cam').hidden = true;
+  $('insN').textContent = `${at + 1} of ${list.length}`; $('insT').textContent = list[at].t; $('insD').textContent = list[at].d;
+  scene.setBar($('inspect').offsetHeight + 16); scene.inspect(at);
+  if (first) $('insNext').focus({ preventScroll: true });
+}
+function endInspect() {
+  if (at < 0) return; at = -1;
+  $('app').classList.remove('big'); $('inspect').hidden = true; $('cam').hidden = false; scene.setBar(58); scene.setView('whole');
+}
+$('openIns').addEventListener('click', () => inspect(0));
+$('insNext').addEventListener('click', () => inspect(at + 1));
+$('insPrev').addEventListener('click', () => inspect(at - 1));
+$('insEnd').addEventListener('click', endInspect);
+addEventListener('keydown', e => { if (at < 0) return; if (e.key === 'Escape') endInspect(); if (e.key === 'ArrowRight') inspect(at + 1); if (e.key === 'ArrowLeft') inspect(at - 1); });
+
 function render() {
   const [p, q] = s.probes, v = p && q ? readVolts(s.cfg, s.pri, sol, p, q) : null;
   $('p1').textContent = p ? pointName(p) : 'tap a point';
   $('p2').textContent = q ? pointName(q) : 'tap a point';
-  $('volts').textContent = v === null ? '– – –' : `${fmt(v)} V`;
+  showVolts(v);
   $('why').textContent = v === null ? 'Tap any two points: on the 3D view, on the map, or on the buttons below.' : explain(s.cfg, sol, p, q);
   drawMap($('map'), { cfg: s.cfg, sol, side: s.side, probes: s.probes, volts: v });
   $('map').setAttribute('aria-label', `Voltage map of ${s.cfg.title}. ${v === null ? '' : `${pointName(p)} to ${pointName(q)} reads ${v} volts.`}`);
   $('mapNote').textContent = s.side === 'waves' ? 'Two cycles at 60 Hz, each measured to ground.'
-    : s.side === 'high' ? 'Distance is voltage. Coils are the primary windings.' + (s.cfg.type === 'cdelta' ? ' The pots’ star point floats and is not tied to N.' : s.cfg.type === 'odelta' ? ' Phase C passes by without a pot.' : '')
+    : s.side === 'high' ? 'Distance is voltage. Coils are the primary windings.' + (s.cfg.type === 'cdelta' ? ' The pots’ star point floats and is not tied to N.' : s.cfg.type === 'odelta' ? ' Phase B passes by without a pot.' : '')
     : 'Distance is voltage. Coils match the band on each pot.' + (s.cfg.type === 'odelta' ? ' The dashed side has no pot.' : '');
   document.querySelectorAll('[data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === s.side));
 
@@ -51,7 +85,7 @@ function render() {
   chips($('mounts'), [{ m: 'pole', label: 'Pole' }, ...(s.cfg.padKva ? [{ m: 'pad', label: 'Padmount' }] : [])], it => it.m === s.mount, it => { leaveGuide(); setConfig(s.cfg, it.m); scene?.setView('whole'); });
   chips($('pris'), PRIMARIES.map(x => ({ x, label: x.label })), it => it.x === s.pri, it => { s.pri = it.x; rebuild(); });
   $('kvaHead').textContent = s.mount === 'pad' ? 'Size of the transformer, kVA' : s.cfg.pots === 1 ? 'Size of the pot, kVA' : 'Size of each pot, kVA';
-  chips($('kvas'), kvaList().map(k => ({ k, label: fmt(k, 1) })), it => it.k === s.kva, it => { s.kva = it.k; rebuild(); });
+  chips($('kvas'), kvaList().map(k => ({ k, label: fmt(k, 1) })), it => it.k === s.kva, it => { s.kva = it.k; endInspect(); rebuild('pots'); });
   chips($('bases'), [{ b: 'nominal', label: 'Nominal service' }, { b: 'nameplate', label: 'Nameplate' }], it => it.b === s.basis, it => { s.basis = it.b; rebuild(); });
   // On a phone the connection row scrolls sideways, so keep the chosen one in view.
   const row = $('cfgs'), cur = row.querySelector('[aria-pressed=true]');
@@ -62,22 +96,23 @@ function render() {
 }
 
 function info() {
-  const c = s.cfg, r = rating(c, s.pri, sol, s.kva, s.mount), pad = s.mount === 'pad';
+  const c = s.cfg, r = rating(c, s.pri, s.kva, s.mount), pad = s.mount === 'pad';
   const rows = [
     ['Service voltage', c.type === 'wye' ? `${c.ll}/${c.ln} V` : c.type === 'single2' ? `${c.ll} V` : c.type === 'single3' ? `${c.ll}/${c.ln} V` : `${c.ll} V, 115 V tap`],
     ['Nameplate secondary', c.type === 'wye' ? `${c.rll}Y/${c.rln} V` : `${c.rll}/${c.rln} V`],
     [pad ? 'Transformer rating' : 'Bank rating', `${fmt(r.bank, 1)} kVA`],
-    ['Full-load current, low side', `${fmt(r.iSec)} A`],
-    ['Full-load current, line side', `${fmt(r.iPri, 1)} A`],
+    ['Rated current, low side', `${fmt(r.iSec)} A`],
+    ['Rated current, line side', `${fmt(r.iPri, 1)} A`],
   ];
-  if (!pad) rows.push(['Pot winding', c.winding]);
+  if (!pad) rows.push(['Pot winding (inferred)', c.winding]);
   if (c.maxKva) rows.push(['Largest MERALCO-supplied, non-residential', `${fmt(c.maxKva)} kVA`]);
   const e = document.createElement.bind(document), a = $('info'); a.replaceChildren();
   const put = (tag, text, cls) => { const x = e(tag); x.textContent = text; if (cls) x.className = cls; a.append(x); return x; };
-  put('span', pad ? 'Unit and rating in MERALCO files' : BASIS[c.basis].label, 'basis'); put('h2', c.title);
+  put('span', pad ? 'Unit and kVA range in MERALCO files' : BASIS[c.basis].label, 'basis'); put('h2', c.title);
   put('p', pad ? c.what.replace(/^Three pots in grounded wye/, 'One three-phase padmount with a grounded wye secondary') : c.what);
   put('p', c.watch);
   const t = e('table'); rows.forEach(([k, v]) => { const tr = t.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v; }); a.append(t);
+  if (s.pri.id === '13.8') put('p', 'The MERALCO standards deck lists units for 34.5 kV and 13.2 kV lines only. It does not say how units are matched to a 13.8 kV line.', 'fine');
   put('p', c.source + (pad ? '' : ' Pot sizes shown are common sizes, not a MERALCO list.'), 'fine');
 }
 
@@ -114,9 +149,9 @@ GLOSSARY.forEach(([t, d]) => { const a = document.createElement('dt'), b = docum
 SOURCES.forEach(x => { const li = document.createElement('li'); if (x.u) { const a = document.createElement('a'); a.href = x.u; a.textContent = x.t; li.append(a); } else li.append(x.t); li.append(`. ${x.n}`); $('srcList').append(li); });
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => scene?.setView(b.dataset.view)));
 document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => scene?.nudge(b.dataset.act)));
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let flow = !calm, field = false;
-const toggles = () => { $('flow').setAttribute('aria-pressed', flow); $('field').setAttribute('aria-pressed', field); scene?.setFlow(flow); scene?.setField(field); };
+let flow = !calm, field = false, labels = true;
+const toggles = () => { $('flow').setAttribute('aria-pressed', flow); $('field').setAttribute('aria-pressed', field); $('labels').setAttribute('aria-pressed', labels); scene?.setFlow(flow); scene?.setField(field); scene?.setLabels(labels); };
+$('labels').addEventListener('click', () => { labels = !labels; toggles(); });
 $('flow').addEventListener('click', () => { flow = !flow; toggles(); });
 $('field').addEventListener('click', () => { field = !field; toggles(); });
 const mapRo = new ResizeObserver(() => render());
@@ -127,5 +162,5 @@ sol = solve(s.cfg, s.pri, s.basis); render(); mapRo.observe($('map'));
 // The 3D library loads after the panel is usable, and the app still works without it.
 import('./scene.js').then(m => {
   scene = m.createScene($('gl'), $('tags'), pick);
-  scene.build(s); scene.setProbes(s.probes); scene.setView(s.guided ? LESSONS[s.step].view : 'whole', true); toggles();
+  scene.build(s, 'all'); scene.setProbes(s.probes); scene.setView(s.guided ? LESSONS[s.step].view : 'whole', true); toggles();
 }).catch(err => { console.error(err); scene = null; $('noGl').hidden = false; $('cam').hidden = true; });

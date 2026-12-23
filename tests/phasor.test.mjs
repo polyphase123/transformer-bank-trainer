@@ -15,8 +15,8 @@ test('published service voltages', () => {
 test('deltas: equal legs and a high leg', () => {
   for (const id of ['230d', '230v']) {
     for (const [p, q] of [['a', 'b'], ['b', 'c'], ['c', 'a']]) assert.equal(v(id, p, q), 230);
-    assert.equal(v(id, 'a', 'N'), 115); assert.equal(v(id, 'b', 'N'), 115);
-    assert.equal(v(id, 'c', 'N'), 199); assert.equal(v(id, 'c', 'N', 'nameplate'), 208);
+    assert.equal(v(id, 'a', 'N'), 115); assert.equal(v(id, 'c', 'N'), 115);
+    assert.equal(v(id, 'b', 'N'), 199); assert.equal(v(id, 'b', 'N', 'nameplate'), 208);
   }
 });
 test('primary voltages', () => {
@@ -34,10 +34,10 @@ test('secondary windings are in phase with their primary phase', () => {
   }
 });
 test('bank rating', () => {
-  const r = (id, k, m) => rating(cfg(id), P, solve(cfg(id), P), k, m);
+  const r = (id, k, m) => rating(cfg(id), P, k, m);
   assert.ok(Math.abs(r('230v', 50).bank / r('230d', 50).bank - 0.577) < 0.001);
-  assert.ok(Math.abs(r('230v', 50).iSec - 50000 / 230) < 0.01, 'open delta line current equals pot current');
-  assert.ok(Math.abs(r('400y', 1000, 'pad').iSec - 1443.4) < 0.1);
+  assert.ok(Math.abs(r('230v', 50).iSec - 50000 / 240) < 0.01, 'open delta line current equals pot current');
+  assert.ok(Math.abs(r('400y', 1000, 'pad').iSec - 1387.9) < 0.1);
   assert.ok(Math.abs(r('1p2w', 50).iPri - 2.51) < 0.01);
 });
 test('every pair has a reading and an explanation; lessons are valid', () => {

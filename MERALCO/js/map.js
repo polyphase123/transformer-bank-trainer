@@ -17,7 +17,36 @@ function coil(p, q, color) {
 const line = (p, q, color, w = 3, dash = '') =>
   `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}" stroke="${color}" stroke-width="${w}" stroke-linecap="round" ${dash && `stroke-dasharray="${dash}"`}/>`;
 
-export function drawMap(svg, { cfg, sol, side, probes, volts }) {
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last = null, raf = 0;
+
+// Glide from the previous picture to the new one instead of jumping.
+export function drawMap(svg, o) {
+  cancelAnimationFrame(raf);
+  if (o.side === 'waves') { last = null; drawOnce(svg, o); if (!calm) sweep(svg); return; }
+  const sig = `${o.cfg.id}${o.side}`, from = last && last.sig !== sig ? last.at : null;
+  if (!from || calm) { last = { sig, at: drawOnce(svg, o) }; return; }
+  const t0 = performance.now(); last = { sig, at: from };
+  const step = now => {
+    const u = Math.min(1, Math.max(0, (now - t0) / 420)), at = drawOnce(svg, o, from, 1 - (1 - u) ** 3);
+    last.at = at; if (u < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+// Moving time marker across the waves.
+function sweep(svg) {
+  const t0 = performance.now(), cur = svg.querySelector('#cur'), dotsEl = [...svg.querySelectorAll('.wd')];
+  const paths = [...svg.querySelectorAll('.wp')], n = paths.map(p => p.getAttribute('d').slice(1).split('L').map(s => s.split(' ').map(Number)));
+  const step = now => {
+    const i = Math.floor(Math.max(0, now - t0) / 4000 * 120) % 121; if (!n[0]) return;
+    cur.setAttribute('x1', n[0][i][0]); cur.setAttribute('x2', n[0][i][0]);
+    dotsEl.forEach((d, k) => { d.setAttribute('cx', n[k][i][0]); d.setAttribute('cy', n[k][i][1]); });
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+
+function drawOnce(svg, { cfg, sol, side, probes, volts }, from, e = 1) {
   const W = svg.clientWidth || 360, H = svg.clientHeight || 236;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   if (side === 'waves') { drawWaves(svg, W, H, sol, probes); return; }
@@ -31,8 +60,9 @@ export function drawMap(svg, { cfg, sol, side, probes, volts }) {
   const at = {};
   for (const k of keys) { const v = sol.points[k].v; at[k] = { x: W / 2 + (v.x - cx) * s, y: H / 2 - (v.y - cy) * s }; }
   const zero = { x: W / 2 - cx * s, y: H / 2 + cy * s };
-  at.G = at.N ? { x: zero.x + 38, y: zero.y } : { ...zero };
+  at.G = at.N ? (side === 'low' && cfg.type.endsWith('delta') ? { x: zero.x - 19, y: zero.y - 33 } : { x: zero.x + 38, y: zero.y }) : { ...zero };
 
+  if (from) for (const k in at) { const f = from[k] || zero; at[k] = { x: f.x + (at[k].x - f.x) * e, y: f.y + (at[k].y - f.y) * e }; }
   let o = '';
   if (at.N) o += line(at.N, at.G, '#8b8794', 3);
   const wind = windings(cfg);
@@ -43,8 +73,8 @@ export function drawMap(svg, { cfg, sol, side, probes, volts }) {
     }
   } else {
     wind.forEach(w => { o += coil(at[w.ends[0]], at[w.ends[1]], COLORS[w.phase]); });
-    if (cfg.type === 'odelta') o += line(at.c, at.a, '#8b8794', 2.5, '3 7');
-    if (cfg.type.endsWith('delta')) o += line(at.N, at.c, '#b9b3a8', 1.5, '2 6');
+    if (cfg.type === 'odelta') o += line(at.b, at.c, '#8b8794', 2.5, '3 7');
+    if (cfg.type.endsWith('delta')) o += line(at.N, at.b, '#b9b3a8', 1.5, '2 6');
   }
   const [p, q] = probes;
   if (p && q && at[p] && at[q]) {
@@ -60,6 +90,7 @@ export function drawMap(svg, { cfg, sol, side, probes, volts }) {
       + `<circle cx="${x}" cy="${y}" r="14" fill="${COLORS[k]}" stroke="${INK}" stroke-width="2"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="14" fill="${INK}">${k}</text></g>`;
   }
   svg.innerHTML = o;
+  return at;
 }
 
 function drawWaves(svg, W, H, sol, probes) {
@@ -75,8 +106,9 @@ function drawWaves(svg, W, H, sol, probes) {
     const r = Math.hypot(s.v.x, s.v.y), ph = Math.atan2(s.v.y, s.v.x);
     let d = '';
     for (let i = 0; i <= 120; i++) d += `${i ? 'L' : 'M'}${(L + (R - L) * i / 120).toFixed(1)} ${(mid - amp * r * Math.cos(i / 120 * 4 * Math.PI + ph - Math.PI / 2)).toFixed(1)}`;
-    o += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w}"/>`;
+    o += `<path class="wp" d="${d}" fill="none" stroke="${s.c}" stroke-width="${s.w}"/>`;
   }
+  o += `<line id="cur" x1="-9" x2="-9" y1="4" y2="${H - 20}" stroke="${INK}" stroke-dasharray="3 4"/>` + sets.map(s => `<circle class="wd" cx="-9" cy="-9" r="5.5" fill="${s.c}" stroke="${INK}" stroke-width="1.5"/>`).join('');
   let x = L;
   for (const s of sets) {
     o += `<circle cx="${x + 6}" cy="${H - 8}" r="6" fill="${s.c}" stroke="${INK}"/><text x="${x + 16}" y="${H - 3}" font-size="14" fill="${INK}">${s.k}</text>`;

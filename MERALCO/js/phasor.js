@@ -21,11 +21,12 @@ export function solve(cfg, primary, basis = 'nominal') {
     p.b = { v: polar(ll / Math.sqrt(3), -30), side: 'low' };
     p.c = { v: polar(ll / Math.sqrt(3), 210), side: 'low' };
   } else {
-    // Pot 1 spans a-b with its mid-point at N. Pot 2 spans b-c. Pot 3 (closed delta only) spans c-a.
-    const a = polar(ll / 2, 90), b = polar(ll / 2, -90), vbc = polar(ll, -30);
+    // Pot A spans a-b, pot B spans b-c (closed delta only), pot C spans c-a with its mid-point at N.
+    // That puts the high leg on b.
+    const c = polar(ll / 2, 210), a = polar(ll / 2, 30), vab = polar(ll, 90);
     p.a = { v: a, side: 'low' };
-    p.b = { v: b, side: 'low' };
-    p.c = { v: { x: b.x - vbc.x, y: b.y - vbc.y }, side: 'low' };
+    p.b = { v: { x: a.x - vab.x, y: a.y - vab.y }, side: 'low' };
+    p.c = { v: c, side: 'low' };
   }
   return { points: p, ll, ln };
 }
@@ -36,8 +37,8 @@ export function windings(cfg) {
     case 'single2': return [{ phase: 'A', ends: ['L1', 'L2'], tap: 'G' }];
     case 'single3': return [{ phase: 'A', ends: ['L1', 'L2'], tap: 'N' }];
     case 'wye': return [{ phase: 'A', ends: ['a', 'N'] }, { phase: 'B', ends: ['b', 'N'] }, { phase: 'C', ends: ['c', 'N'] }];
-    case 'cdelta': return [{ phase: 'A', ends: ['a', 'b'], tap: 'N' }, { phase: 'B', ends: ['b', 'c'] }, { phase: 'C', ends: ['c', 'a'] }];
-    case 'odelta': return [{ phase: 'A', ends: ['a', 'b'], tap: 'N' }, { phase: 'B', ends: ['b', 'c'] }];
+    case 'cdelta': return [{ phase: 'A', ends: ['a', 'b'] }, { phase: 'B', ends: ['b', 'c'] }, { phase: 'C', ends: ['c', 'a'], tap: 'N' }];
+    case 'odelta': return [{ phase: 'A', ends: ['a', 'b'] }, { phase: 'C', ends: ['c', 'a'], tap: 'N' }];
   }
 }
 
@@ -55,12 +56,13 @@ export function readVolts(cfg, primary, sol, p, q) {
   return v > 2000 ? Math.round(v / 10) * 10 : Math.round(v);
 }
 
-export function rating(cfg, primary, sol, kva, mount) {
+export function rating(cfg, primary, kva, mount) {
   const S = mount === 'pad' ? kva
     : cfg.type === 'odelta' ? 2 * kva * Math.sqrt(3) / 2
     : cfg.pots * kva;
   const three = cfg.pots > 1;
-  const iSec = S * 1000 / (three ? Math.sqrt(3) * sol.ll : sol.ll);
+  // Rated current always uses the nameplate voltage. Using 230 V instead of 240 V would overload the winding.
+  const iSec = S * 1000 / (three ? Math.sqrt(3) * cfg.rll : cfg.rll);
   // Open-wye: each primary phase carries its own pot at full rating.
   const iPri = cfg.type === 'odelta' ? kva * 1000 / primary.ln
     : S * 1000 / (three ? Math.sqrt(3) * primary.ll : primary.ln);
@@ -87,11 +89,11 @@ export function explain(cfg, sol, p, q) {
     ? 'Half of the winding, from one end to the grounded mid-point.'
     : 'The full winding, end to end. This is the voltage appliances use.';
   if (cfg.type === 'wye') return ref
-    ? 'Straight across one pot. Every leg of a wye reads the same to neutral.'
-    : 'Leg to leg. Two pots 120 degrees apart give 1.73 times the voltage of one.';
-  if (ref) return s.has('c')
+    ? 'Straight across one winding. Every leg of a wye reads the same to neutral.'
+    : 'Leg to leg. Two windings 120 degrees apart give 1.73 times the voltage of one.';
+  if (ref) return s.has('b')
     ? 'The high leg: 1.73 times the other two legs. Do not connect a 115 V load here.'
     : 'Half of the lighting pot, from one end to its grounded mid-point.';
-  if (cfg.type === 'odelta' && has('a', 'c')) return 'No pot sits between these two wires. The other two pots add up to the same voltage across the gap.';
+  if (cfg.type === 'odelta' && has('b', 'c')) return 'No pot sits between these two wires. The other two pots add up to the same voltage across the gap.';
   return 'Straight across one pot. In a delta, winding voltage equals line voltage.';
 }

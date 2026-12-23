@@ -18,7 +18,7 @@ export const CONFIGS = [
     id: '1p2w', chip: '230 V 1Ø 2W', type: 'single2', pots: 1, ll: 230, ln: 115, rll: 240, rln: 120,
     building: 'house', basis: 'mixed',
     title: '230 V, single phase, 2-wire',
-    what: 'One pot, two hot wires. This is the usual house connection. Appliances run straight across the two wires at 230 V. No neutral is delivered to the customer.',
+    what: 'One pot, two hot wires. It suits houses and small loads. Appliances run straight across the two wires at 230 V. No neutral is delivered to the customer.',
     watch: 'Neither wire is a neutral, so both must be switched and protected. This model grounds the winding mid-point at the pole, which puts each wire about 115 V from ground. The MERALCO files do not state the grounding point.',
     winding: '240/120 V winding, used end to end',
     source: 'Service: Service Application Process deck, Annex 1. Winding: Electrical Design Standards, single-phase units.',
@@ -64,7 +64,7 @@ export const CONFIGS = [
     building: 'shop', basis: 'field',
     title: '230 V closed delta, 4-wire',
     what: 'Three pots connected end to end in a triangle. One pot, the lighting pot, has its mid-point grounded, so the bank also gives 115 V.',
-    watch: 'Leg c is the high leg: about 199 V to neutral. Never connect a 115 V load to it. The primary star point is left floating, so the bank does not feed back into a faulted line.',
+    watch: 'Leg b is the high leg: about 199 V to neutral. Never connect a 115 V load to it. The primary star point is left floating, so each pot needs two high-voltage bushings. Floating it stops the bank from feeding ground faults on the line. It does not make an open line safe: with one phase open, the bank can push a dangerous voltage back onto that wire.',
     winding: '240/120 V winding, lighting pot mid-point grounded',
     source: 'Common field practice. The MERALCO deck lists "230 V, three phase, 4-wire" without naming wye or delta, so confirm the connection with MERALCO.',
   },
@@ -72,8 +72,8 @@ export const CONFIGS = [
     id: '230v', chip: '230 V open delta', type: 'odelta', pots: 2, ll: 230, ln: 115, rll: 240, rln: 120,
     building: 'shop', basis: 'field',
     title: '230 V open delta, 4-wire',
-    what: 'A closed delta with one pot missing. Two pots still give full three-phase 230 V, because the open side is the sum of the other two.',
-    watch: 'Two pots carry only 57.7% of what three would, not 66.7%. Leg c is still the high leg at about 199 V to neutral. The primary neutral must be connected in this bank.',
+    what: 'A closed delta with one pot missing. Two pots still give full three-phase 230 V, because the open side is the sum of the other two. The bank uses two line phases and the neutral.',
+    watch: 'Two pots carry only 57.7% of what three would, not 66.7%. Leg b is still the high leg at about 199 V to neutral. The primary neutral must be connected here, because it carries as much current as the two phase wires.',
     winding: '240/120 V winding, lighting pot mid-point grounded',
     source: 'Common field practice for small three-phase loads or a bank that lost one pot. Not found in the MERALCO documents reviewed.',
   },
@@ -81,7 +81,7 @@ export const CONFIGS = [
 
 export const BASIS = {
   file: { label: 'In MERALCO files' },
-  mixed: { label: 'Service in MERALCO files, wiring inferred' },
+  mixed: { label: 'Service in MERALCO files, pot wiring inferred' },
   field: { label: 'Field practice, not in the files' },
 };
 
@@ -94,7 +94,8 @@ export const GLOSSARY = [
   ['Wye (Y)', 'Each winding runs from a hot wire to a shared neutral. Line voltage is 1.73 times the voltage to neutral.'],
   ['Delta (Δ)', 'Windings run from hot wire to hot wire in a triangle. Winding voltage equals line voltage.'],
   ['Open delta', 'A delta with one winding left out. Still three phase, but only 57.7% of the three-pot capacity.'],
-  ['High leg', 'In a 4-wire delta, the hot wire opposite the grounded mid-point. It reads 1.73 times the other two to neutral.'],
+  ['High leg', 'In a 4-wire delta, the hot wire opposite the grounded mid-point. It reads 1.73 times the other two to neutral. The US code puts it on phase B and marks it orange, so this app does too. Always confirm with a meter.'],
+  ['Backfeed', 'Voltage pushed back through a transformer onto a line that is switched open. An open cutout does not mean a dead wire. Test and ground first.'],
   ['Neutral (N)', 'The return wire, tied to ground at the transformer.'],
   ['Ground (G)', 'The wire down the pole to a ground rod. It holds metal parts near earth voltage.'],
   ['Fuse cutout', 'The hinged fuse above each pot. It drops open when the fuse blows, so crews can see it from the street.'],
@@ -106,7 +107,8 @@ export const GLOSSARY = [
 
 export const SOURCES = [
   { t: 'MERALCO, Service Application Process (Power Up Forum deck), Annexes 1, 2, 4 and 5', n: 'File: MERALCO Manual.pdf in the DER Rules folder. Service voltages, wire counts and kVA limits.' },
-  { t: 'MERALCO, Electrical Design Standards (Power Up Forum deck)', n: 'Transformer types, nameplate voltages and kVA ranges.', u: 'https://meralcomain.s3-ap-southeast-1.amazonaws.com/documents/presentation/2017-09/meralco-power-up-forum_electrical-design-standards.pdf' },
+  { t: 'MERALCO, Electrical Design Standards (Power Up Forum deck)', n: 'Padmount and vault transformer types, nameplate voltages and kVA ranges. It gives no pole-pot sizes or bank wiring.', u: 'https://meralcomain.s3-ap-southeast-1.amazonaws.com/documents/presentation/2017-09/meralco-power-up-forum_electrical-design-standards.pdf' },
+  { t: 'Carr and others, The Wye-Delta Center Tapped Transformer Bank (IEEE Rural Electric Power Conference, 2018)', n: 'Floating and grounded star points, and backfeed.', u: 'https://site.ieee.org/repc-2018/files/2018/05/B-6-Carr-The-Wye-Delta-Center-Tapped-Transformer-Bank.pdf' },
 ];
 
 export const LESSONS = [
@@ -116,6 +118,6 @@ export const LESSONS = [
   { cfg: '230y', view: 'pots', side: 'low', want: ['a', 'N'], t: 'Three pots in wye', d: 'Each pot connects one hot wire to the shared neutral. Measure a to N.', done: '133 V, straight across one pot.' },
   { cfg: '230y', view: 'whole', side: 'low', want: ['a', 'b'], t: 'Phase to phase', d: 'Same bank. Now measure a to b.', done: '230 V, not 266 V. The wires peak at different times, so you get 1.73 times, not double.' },
   { cfg: '400y', view: 'building', side: 'low', want: ['b', 'N'], t: 'Step up to 400Y/230', d: 'Same wye shape with a higher winding voltage. Measure b to N.', done: '230 V to neutral. The building gets 400 V for motors and 230 V for outlets from one bank.' },
-  { cfg: '230d', view: 'pots', side: 'low', want: ['c', 'N'], t: 'Find the high leg', d: 'In a 4-wire delta, only one pot has a grounded mid-point. Measure c to N.', done: '199 V. This is the high leg. A 115 V load here would burn out.' },
-  { cfg: '230v', view: 'pots', side: 'low', want: ['c', 'a'], t: 'Take one pot away', d: 'No pot sits between c and a in an open delta. Measure c to a anyway.', done: 'Still 230 V. The other two pots add up across the gap.' },
+  { cfg: '230d', view: 'pots', side: 'low', want: ['b', 'N'], t: 'Find the high leg', d: 'In a 4-wire delta, only one pot has a grounded mid-point. Measure b to N.', done: '199 V. This is the high leg. A 115 V load here would burn out.' },
+  { cfg: '230v', view: 'pots', side: 'low', want: ['b', 'c'], t: 'Take one pot away', d: 'No pot sits between b and c in an open delta. Measure b to c anyway.', done: 'Still 230 V. The other two pots add up across the gap.' },
 ];
